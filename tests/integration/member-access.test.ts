@@ -84,3 +84,37 @@ describe("registration form", () => {
     expect((await profileService.getProfile(uctx)).organization).toBe("Urakointi Oy");
   });
 });
+
+describe("my profile", () => {
+  it("edits the registered details afterwards; registration and privacy times stay, phone is masked in the audit", async () => {
+    await companyAdminService.inviteMember(t.ownerCtx, { email: "profiili@example.test", roleIds: [await t.roleId("EMPLOYEE")] });
+    const u = await db.user.findUniqueOrThrow({ where: { email: "profiili@example.test" } });
+    const uctx = userCtx(u.id, u.email);
+    // Only after registration.
+    await expect(profileService.updateProfile(uctx, { name: "Pekka Profiili" })).rejects.toMatchObject({ fieldErrors: { _form: ["profile.notRegistered"] } });
+    await profileService.register(uctx, { name: "Pekka Profiili", phone: "+358 40 123 4567", acceptPrivacy: "on" });
+    const before = await db.user.findUniqueOrThrow({ where: { id: u.id } });
+
+    await expect(profileService.updateProfile(uctx, { name: "P", phone: "abc" })).rejects.toMatchObject({ fieldErrors: { name: ["validation.tooShort"], phone: ["validation.invalidFormat"] } });
+    expect(await profileService.updateProfile(uctx, { name: "Pekka Profiili", phone: "+358 50 999 8888", jobTitle: "Työnjohtaja", locale: "en" })).toEqual({ locale: "en" });
+    const after = await db.user.findUniqueOrThrow({ where: { id: u.id } });
+    expect(after).toMatchObject({ name: "Pekka Profiili", phone: "+358 50 999 8888", jobTitle: "Työnjohtaja", locale: "en", organization: null });
+    expect([after.registeredAt, after.privacyAcceptedAt]).toEqual([before.registeredAt, before.privacyAcceptedAt]);
+
+    const audit = await db.auditEvent.findFirstOrThrow({ where: { action: "user.profile_update", entityId: u.id } });
+    expect(audit.after).toMatchObject({ jobTitle: "Työnjohtaja", locale: "en" });
+    expect(audit.after).not.toHaveProperty("name"); // only changed fields
+    expect(JSON.stringify([audit.before, audit.after])).not.toMatch(/123 4567|999 8888/);
+
+    // Saving unchanged details writes no audit event.
+    await profileService.updateProfile(uctx, { name: "Pekka Profiili", phone: "+358 50 999 8888", jobTitle: "Työnjohtaja", locale: "en" });
+    expect(await db.auditEvent.count({ where: { action: "user.profile_update", entityId: u.id } })).toBe(1);
+  });
+
+  it("external users cannot clear the organisation they represent", async () => {
+    const u = await db.user.findUniqueOrThrow({ where: { email: "urakoitsija.rek@example.test" } });
+    const uctx = userCtx(u.id, u.email);
+    await expect(profileService.updateProfile(uctx, { name: "Urho Urakoitsija", organization: "" })).rejects.toMatchObject({ fieldErrors: { organization: ["validation.required"] } });
+    expect((await profileService.getProfile(uctx)).organization).toBe("Urakointi Oy");
+  });
+});

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readClient, runInTransaction } from "@/platform/db";
 import { writeAudit } from "@/platform/audit";
 import { parseInput } from "@/platform/http/validation";
+import { ValidationError } from "@/platform/errors";
 import type { Locale, RequestMeta, UserContext } from "@/platform/authz";
 import { z } from "zod";
 import { findExternalSignInUser } from "./external-user";
@@ -122,15 +123,27 @@ export async function listDevLoginUsers() {
 
 const localeSchema = z.object({ locale: z.enum(["fi", "en"]) });
 
-const registrationSchema = z.object({
+const profileSchema = z.object({
   name: z.string().trim().min(2, "validation.tooShort").max(120),
   phone: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(40).regex(/^[+0-9 ()-]{5,40}$/, "validation.invalidFormat").nullable()).default(null),
   organization: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(120).nullable()).default(null),
   jobTitle: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(120).nullable()).default(null),
   locale: z.enum(["fi", "en"]).default("fi"),
+});
+export type ProfileInput = z.input<typeof profileSchema>;
+
+const registrationSchema = profileSchema.extend({
   acceptPrivacy: z.preprocess((v) => v === true || v === "on" || v === "true", z.boolean()).refine((v) => v, "validation.required"),
 });
 export type RegistrationInput = z.input<typeof registrationSchema>;
+
+/** External users must name the organisation they represent; all errors are reported together. */
+async function withOrganizationRule<S extends typeof profileSchema | typeof registrationSchema>(uctx: UserContext, schema: S) {
+  const external = Boolean(await findExternalSignInUser(uctx.user.email));
+  return schema.superRefine((d, c) => {
+    if (external && !d.organization) c.addIssue({ code: "custom", path: ["organization"], message: "validation.required" });
+  });
+}
 
 export const profileService = {
   async getProfile(uctx: UserContext) {
@@ -146,14 +159,7 @@ export const profileService = {
    * organisation they represent. Accepting the privacy notice is required.
    */
   async register(uctx: UserContext, input: RegistrationInput) {
-    // External users must name the organisation they represent; all errors are reported together.
-    const external = Boolean(await findExternalSignInUser(uctx.user.email));
-    const data = parseInput(
-      registrationSchema.superRefine((d, c) => {
-        if (external && !d.organization) c.addIssue({ code: "custom", path: ["organization"], message: "validation.required" });
-      }),
-      input,
-    );
+    const data = parseInput(await withOrganizationRule(uctx, registrationSchema), input);
     const now = new Date();
     return runInTransaction(async (tx) => {
       const before = await tx.user.findUniqueOrThrow({ where: { id: uctx.user.id }, select: { registeredAt: true } });
@@ -163,6 +169,25 @@ export const profileService = {
       });
       await writeAudit(tx, uctx, { action: "user.register", entityType: "user", entityId: uctx.user.id, after: { organization: data.organization, jobTitle: data.jobTitle, phone: data.phone, firstTime: !before.registeredAt } });
       return { registered: true };
+    });
+  },
+
+  /**
+   * "Oma profiili" (ADR 0030 addendum): a registered person edits the same
+   * details afterwards. The privacy notice was accepted at registration and
+   * is not asked again; registration and acceptance times stay unchanged.
+   */
+  async updateProfile(uctx: UserContext, input: ProfileInput) {
+    const data = parseInput(await withOrganizationRule(uctx, profileSchema), input);
+    return runInTransaction(async (tx) => {
+      const before = await tx.user.findUniqueOrThrow({ where: { id: uctx.user.id }, select: { name: true, phone: true, organization: true, jobTitle: true, locale: true, registeredAt: true } });
+      if (!before.registeredAt) throw new ValidationError({ _form: ["profile.notRegistered"] });
+      const { registeredAt: _, ...prev } = before;
+      const next = { name: data.name, phone: data.phone, organization: data.organization, jobTitle: data.jobTitle, locale: data.locale };
+      await tx.user.update({ where: { id: uctx.user.id }, data: { ...next, updatedById: uctx.user.id } });
+      const changed = (Object.keys(next) as (keyof typeof next)[]).some((k) => (prev[k] ?? null) !== (next[k] ?? null));
+      if (changed) await writeAudit(tx, uctx, { action: "user.profile_update", entityType: "user", entityId: uctx.user.id, before: prev, after: next, diff: true });
+      return { locale: data.locale };
     });
   },
 

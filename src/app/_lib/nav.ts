@@ -42,10 +42,11 @@ export interface NavGroup {
 }
 
 /**
- * V7: external members (Client, Subcontractor) use the portal only. Internal
+ * V7: external members (Client, Subcontractor) use the portal only (and their
+ * own profile, ADR 0030). Internal
  * pages redirect them there (company layout); services still enforce access.
  */
-export const EXTERNAL_PATHS = ["portal", "hse", "documents"] as const;
+export const EXTERNAL_PATHS = ["portal", "hse", "documents", "profile"] as const;
 
 /** True when `/c/<slug>/<section>/…` is a section external members may use. */
 export function isExternalPath(pathname: string | null): boolean {

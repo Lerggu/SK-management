@@ -815,6 +815,7 @@
       "team_members_remove": "Team member removed",
       "membership_permissions_update": "Member's extra permissions changed",
       "user_register": "User registered",
+      "user_profile_update": "User edited their profile",
       "assistant_confirm": "Assistant proposal confirmed",
       "marketing_lead_discover": "Agent found a project",
       "marketing_lead_create": "Project added to the marketing register",
@@ -3532,5 +3533,14 @@
     "sourceGoogleOn": "Google search enabled: {provider}.",
     "sourceGoogleOff": "Google search is not enabled – add a search API key (Serper or Brave) and the agent also searches Google.",
     "runCounts": "found {found}, new {created}"
+  },
+  "profile": {
+    "title": "My profile",
+    "intro": "Your details are visible to colleagues and the company's administrators. Your sign-in address {email} cannot be changed here.",
+    "organizationExternal": "Company you represent",
+    "registered": "You registered on {date}.",
+    "submit": "Save",
+    "notRegistered": "Fill in the registration form first.",
+    "link": "My profile"
   }
 }

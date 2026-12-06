@@ -17,11 +17,12 @@ export default async function CompanyLayout({ children, params }: { children: Re
   const uctx = await requireUserContext();
   const pathname = (await headers()).get("x-pathname");
   await requireRegistered(uctx, pathname ?? `/c/${companySlug}/dashboard`);
-  const [companies, t, tc, tl, locale, myEmployeeId] = await Promise.all([
+  const [companies, t, tc, tl, tp, locale, myEmployeeId] = await Promise.all([
     companyDirectoryService.listMyCompanies(uctx),
     getTranslations("nav"),
     getTranslations("common"),
     getTranslations("locale"),
+    getTranslations("profile"),
     getLocale(),
     hrCardService.myEmployeeId(ctx),
   ]);
@@ -40,6 +41,7 @@ export default async function CompanyLayout({ children, params }: { children: Re
         switchCompany: t("switchCompany"),
         allCompanies: t("allCompanies"),
         signOut: tc("signOut"),
+        profile: tp("link"),
         language: tc("language"),
         fi: tl("fi"),
         en: tl("en"),

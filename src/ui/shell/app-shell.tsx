@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Building2, Check, ChevronDown, ChevronsUpDown, LogOut, Menu } from "lucide-react";
+import { Building2, Check, ChevronDown, ChevronsUpDown, LogOut, Menu, UserRound } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/ui/components/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/ui/components/sheet";
 import { cn } from "@/ui/lib/utils";
@@ -60,6 +60,7 @@ export interface ShellProps {
     switchCompany: string;
     allCompanies: string;
     signOut: string;
+    profile: string;
     language: string;
     fi: string;
     en: string;
@@ -250,10 +251,10 @@ export function AppShell(props: ShellProps) {
         </div>
         <SidebarNav nav={nav} active={active} label={labels.mainNav} />
         <div className="space-y-2 border-t border-sidebar-border p-3">
-          <div className="px-3 text-sm">
+          <Link href={`/c/${company.slug}/profile`} title={labels.profile} className="block rounded-lg px-3 py-1 text-sm hover:bg-white/10" data-testid="profile-link">
             <div className="truncate font-medium">{user.name ?? user.email}</div>
             <div className="truncate text-xs text-white/70">{user.email}</div>
-          </div>
+          </Link>
           <LocaleForm locale={props.locale} labels={labels} setLocaleAction={props.setLocaleAction} dark />
           <SignOutButton labels={labels} signOutAction={props.signOutAction} dark />
         </div>
@@ -345,6 +346,15 @@ export function AppShell(props: ShellProps) {
                       <div className="font-medium">{user.name ?? user.email}</div>
                       <div className="text-xs text-muted-foreground">{user.email}</div>
                     </div>
+                    <Link
+                      href={`/c/${company.slug}/profile`}
+                      onClick={() => setMoreOpen(false)}
+                      className="flex min-h-12 items-center gap-3 rounded-lg px-3 text-base hover:bg-muted"
+                      data-testid="mobile-profile-link"
+                    >
+                      <UserRound className="size-5" aria-hidden />
+                      {labels.profile}
+                    </Link>
                     <SignOutButton labels={labels} signOutAction={props.signOutAction} />
                   </div>
                 </div>

@@ -9,7 +9,7 @@ Merkinnät: ✅ valmis · 🟡 osittain tai jatkotyötä · ⏸️ odottaa omist
 
 ## 1. Missä ollaan
 
-Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jälkeen on tehty omistajan pyytämiä lisäosia. Viimeisin muutos (2026-11-18) koski markkinointiautomaation hienosäätöä ja valikon ryhmittelyä.
+Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jälkeen on tehty omistajan pyytämiä lisäosia. Viimeisin muutos (2026-12-06) on Oma profiili -sivu, jolla käyttäjä muokkaa rekisteröitymistietojaan.
 
 ### Build Masterin julkaisut
 
@@ -33,7 +33,7 @@ Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jä
 | ✅ Rotaatio | Rotaatiokalenteri, työ-/vapaarytmi, sairauslomat vain `rotation.manage`-oikeudella | 2026-11-18 | [0027](adr/0027-workforce-rotation.md) |
 | ✅ Henkilötunnus | Sovellustason salaus, oma oikeus, jokainen katselu auditoidaan, ei listoissa, viennissä eikä tekoälyllä | 2026-11-18 | [0028](adr/0028-personal-identity-code.md) |
 | ✅ Tiimit | Tiimit ja vetäjät, rotaatio koko tiimille kerralla | 2026-11-18 | [0029](adr/0029-teams.md) |
-| ✅ Jäsenten oikeudet ja rekisteröinti | Henkilökohtaiset lisäoikeudet, rekisteröitymislomake ensimmäisellä kirjautumisella | 2026-11-18 | [0030](adr/0030-member-access-and-registration.md) |
+| ✅ Jäsenten oikeudet ja rekisteröinti | Henkilökohtaiset lisäoikeudet, rekisteröitymislomake ensimmäisellä kirjautumisella, Oma profiili -sivu (2026-12-06) | 2026-11-18 | [0030](adr/0030-member-access-and-registration.md) |
 | 🟡 Avustaja, vaihe 1 | Ääni- ja tekstiavustaja ehdottaa toimintoja, ihminen vahvistaa; puhe Azure AI Speechillä | 2026-11-18 | [0031](adr/0031-assistant.md) |
 | 🟡 Markkinointiautomaatio | Hankintojen etsintä (TED, verkkohaku, kantaverkkoyhtiöt, Hilma), kirjeluonnokset, soittolistat, ihminen hyväksyy lähetykset; hienosäätö käynnissä | 2026-11-17 | [0032](adr/0032-marketing-automation.md), [MARKETING_GUIDE](MARKETING_GUIDE.md) |
 | 🟡 Azure-tuotanto | Arkkitehtuuri ja käyttöönotto-ohje valmiina; tuotantoon viennin tila ei näy repositoriossa | — | [0024](adr/0024-azure-hosting.md), [DEPLOY_AZURE](DEPLOY_AZURE.md) |
@@ -47,7 +47,6 @@ Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jä
    - Entra ID -kirjautumisen konfigurointi
    - SMTP-sähköposti
    - avainten hallinta Key Vaultissa (`SK_ANTHROPIC_API_KEY`, `field-key`)
-3. 💡 **Oma profiili -sivu**, jolla käyttäjä voi muokata rekisteröitymistietojaan jälkikäteen ([ADR 0030](adr/0030-member-access-and-registration.md)).
 
 ### Odottaa omistajan päätöstä
 | Aihe | Mitä se tarkoittaisi | Lähde |

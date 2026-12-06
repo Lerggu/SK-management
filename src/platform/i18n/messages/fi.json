@@ -815,6 +815,7 @@
       "team_members_remove": "Jäsen poistettu tiimistä",
       "membership_permissions_update": "Käyttäjän lisäoikeuksia muutettu",
       "user_register": "Käyttäjä rekisteröityi",
+      "user_profile_update": "Käyttäjä muokkasi profiiliaan",
       "assistant_confirm": "Avustajan ehdotus vahvistettu",
       "marketing_lead_discover": "Agentti löysi hankkeen",
       "marketing_lead_create": "Hanke lisätty markkinointirekisteriin",
@@ -3532,5 +3533,14 @@
     "sourceGoogleOn": "Googlen haku käytössä: {provider}.",
     "sourceGoogleOff": "Googlen haku ei ole käytössä – lisää hakupalvelun avain (Serper tai Brave), niin agentti hakee myös Googlesta.",
     "runCounts": "löytyi {found}, uusia {created}"
+  },
+  "profile": {
+    "title": "Oma profiili",
+    "intro": "Tietosi näkyvät työkavereille ja yrityksen ylläpidolle. Kirjautumisosoitettasi {email} ei voi muuttaa täällä.",
+    "organizationExternal": "Yritys, jota edustat",
+    "registered": "Rekisteröidyit {date}.",
+    "submit": "Tallenna",
+    "notRegistered": "Täytä ensin rekisteröitymislomake.",
+    "link": "Oma profiili"
   }
 }

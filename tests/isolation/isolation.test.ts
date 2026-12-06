@@ -1435,6 +1435,13 @@ const cases: Record<string, Case> = {
     expect((await db.marketingMessage.findUniqueOrThrow({ where: { id: w.mk.draft } })).status).toBe("DRAFT");
     expect(await db.marketingSuppression.count({ where: { companyId: w.a.companyId } })).toBe(0);
   },
+  "profile.updateProfile": async () => {
+    await profileService.register(w.bUser, { name: "B owner", acceptPrivacy: "on", organization: "B Oy" });
+    const before = await db.user.findUniqueOrThrow({ where: { id: w.a.owner.user.id } });
+    await profileService.updateProfile(w.bUser, { name: "B owner edited", organization: "B Oy", jobTitle: "B" });
+    const after = await db.user.findUniqueOrThrow({ where: { id: w.a.owner.user.id } });
+    expect([after.name, after.organization, after.jobTitle]).toEqual([before.name, before.organization, before.jobTitle]);
+  },
   "profile.setLocale": async () => {
     await profileService.setLocale(w.bUser, { locale: "en" });
     expect((await db.user.findUniqueOrThrow({ where: { id: w.a.owner.user.id } })).locale).toBeNull();
