@@ -10,6 +10,7 @@ test.describe("logistics coordinator", () => {
     await expect(timeline).toContainText("Kaapelirummut 4 kpl");
     const material = unique(testInfo, "E2E-materiaali");
     const time = isMobile(testInfo) ? "14:00" : "13:00";
+    await page.getByTestId("new-delivery").locator("summary").click();
     const form = page.getByTestId("delivery-form");
     await form.getByLabel("Portti").selectOption({ label: "Portti 1 (pohjoinen)" });
     await form.getByLabel("Alkaa klo").fill(time);
@@ -28,13 +29,25 @@ test.describe("logistics coordinator", () => {
   test("creates and approves a logistics request linked to a takt activity", async ({ page }, testInfo) => {
     await openLogisticsBoard(page);
     const title = unique(testInfo, "E2E-nosto");
+    await page.getByTestId("new-request").locator("summary").click();
     const form = page.getByTestId("request-form");
     await form.getByLabel("Palvelu").selectOption({ label: "Nosto" });
     await form.getByLabel("Otsikko").fill(title);
     await form.getByLabel("Takt-tehtävä").selectOption({ index: 1 });
+    // Lift order details (ADR 0036): the responsible person is prefilled with the signed-in user.
+    await form.getByLabel("Raskain kappale (kg)").fill("2400");
+    await form.getByLabel("Nostosäde (m)").fill("16,5");
+    await form.getByLabel("Riggerit (hlö)").fill("2");
+    await form.getByLabel("Nostoapuvälineet").fill("Ketjuraksi 4-haarainen 5 t");
+    await expect(form.getByLabel("Nimi")).not.toHaveValue("");
+    await form.getByLabel("Puhelin").fill("+358 40 555 0101");
     await form.getByRole("button", { name: "Tallenna pyyntö" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
     await expect(page.getByText("Pyydetty")).toBeVisible();
+    await expect(page.getByText("16.5 m")).toBeVisible();
+    await expect(page.getByText("2 hlö")).toBeVisible();
+    await expect(page.getByText("1 h 0 min")).toBeVisible();
+    await expect(page.getByTestId("request-contact").getByRole("link", { name: "+358 40 555 0101" })).toHaveAttribute("href", "tel:+358405550101");
     await page.getByTestId("request-actions").getByRole("button", { name: "Hyväksy", exact: true }).click();
     await expect(page.getByText("Hyväksytty", { exact: true })).toBeVisible();
   });
@@ -54,6 +67,7 @@ test.describe("gate", () => {
 
   test("supervisor can request but not approve", async ({ page }, testInfo) => {
     await openLogisticsBoard(page);
+    await page.getByTestId("new-request").locator("summary").click();
     const form = page.getByTestId("request-form");
     await form.getByLabel("Otsikko").fill(unique(testInfo, "E2E-pyyntö"));
     await form.getByRole("button", { name: "Tallenna pyyntö" }).click();

@@ -17,6 +17,7 @@ import type { RequestContext } from "@/platform/authz";
 import { SERVICE_REGISTRY } from "@/modules/registry";
 import { companyAdminService } from "@/modules/companies/service";
 import { marketingService } from "@/modules/marketing/service";
+import { billingSettingsService, salesDocumentService } from "@/modules/sales/service";
 import { dashboardService } from "@/modules/companies/dashboard";
 import { projectService, siteService } from "@/modules/projects/service";
 import { employeeService } from "@/modules/workforce/service";
@@ -63,6 +64,7 @@ import { hrOverviewService } from "@/modules/hr/overview.service";
 import { staffingService, taskTypeService } from "@/modules/production/service";
 import { productionCalendarService } from "@/modules/production/calendar.service";
 import { deviationService } from "@/modules/production/deviation.service";
+import { siteMapService } from "@/modules/production/sitemap.service";
 import { logisticsAiService } from "@/modules/production/ai.service";
 import { rotationService } from "@/modules/workforce/rotation.service";
 import { personalIdService } from "@/modules/workforce/personal-id.service";
@@ -132,6 +134,7 @@ const ALLOWED_WRITES: Record<string, Role[]> = {
   "photo.add own": ["SUBCONTRACTOR"],
   "permit.close own approved": ["SUBCONTRACTOR"],
   "clientApproval.decide": ["CLIENT_APPROVER"],
+  "document.submitExternal": ["SUBCONTRACTOR"],
   "company.rememberCompany": ["CLIENT", "CLIENT_APPROVER", "SUBCONTRACTOR"],
 };
 
@@ -149,6 +152,13 @@ const CALLS: Record<string, Call> = {
   "production.deviations.report": w("logisticsDeviation", async (c) => {
     const req = await db.logisticsRequest.findFirstOrThrow({ where: { companyId: f.t.companyId } });
     return deviationService.report(c, req.id, { type: "OTHER", comment: "x" });
+  }),
+  // Site map (ADR 0034): internal only.
+  "production.siteMap.view": r("siteMap", (c) => siteMapService.view(c, { siteId: f.site })),
+  "production.siteMap.createObject": w("siteMap", (c) => siteMapService.createObject(c, f.site, { kind: "GATE", code: uniq("G").slice(0, 10), name: "Ulkoinen portti", x: "0.5", y: "0.5" })),
+  "production.siteMap.placeTask": w("siteMap", async (c) => {
+    const req = await db.logisticsRequest.findFirstOrThrow({ where: { companyId: f.t.companyId } });
+    return siteMapService.placeTask(c, req.id, { x: "0.5", y: "0.5" });
   }),
   "production.taskTypes.create": w("taskType", (c) => taskTypeService.create(c, { name: uniq("x") })),
   "production.staffing.get": r("staffing", async (c) => {
@@ -169,6 +179,13 @@ const CALLS: Record<string, Call> = {
   "personalId.set": w("personalId", (c) => personalIdService.set(c, f.employee, { personalId: "131052-308T" })),
   "team.list": r("team", (c) => teamService.list(c)),
   "team.create": w("team", (c) => teamService.create(c, { name: uniq("t") })),
+  "salesDocument.list": r("salesDocument", (c) => salesDocumentService.list(c)),
+  "salesDocument.options": r("salesDocument", (c) => salesDocumentService.options(c)),
+  "salesDocument.create": w("salesDocument", (c) => salesDocumentService.create(c, { kind: "INVOICE", buyerName: "Ulkoinen Oy" })),
+  "billingSettings.get": r("billingSettings", (c) => billingSettingsService.get(c)),
+  "billingSettings.update": w("billingSettings", (c) =>
+    billingSettingsService.update(c, { legalName: "Ulkoinen", businessId: "0112038-9", streetAddress: "x", postalCode: "00100", city: "x", iban: "FI21 1234 5600 0007 85", nextOrderNumber: "1", nextInvoiceNumber: "100" }),
+  ),
   "marketing.listLeads": r("marketing", (c) => marketingService.listLeads(c)),
   "marketing.overview": r("marketing", (c) => marketingService.overview(c)),
   "marketing.callList": r("marketing", (c) => marketingService.callList(c)),
@@ -240,6 +257,9 @@ const CALLS: Record<string, Call> = {
   "document.download internal": r("document", (c) => documentService.downloadVersion(c, f.docVersion)),
   "document.listLinkedTo": r("document", (c) => documentService.listLinkedTo(c, { entityType: "PROJECT", entityId: f.project })),
   "document.create": w("document", (c) => documentService.create(c, { title: "x", projectId: f.project }, textFile("x.pdf"))),
+  // ADR 0037: subcontractors deliver documents for approval; nothing comes back unapproved.
+  "document.submitExternal": w("document", (c) => documentService.submitExternal(c, f.project, { title: "Toimitettu RAMS", category: "RAMS" }, textFile("rams.pdf"))),
+  "document.listOwnSubmissions": r("document", (c) => documentService.listOwnSubmissions(c, f.project)),
   "document.approve": w("document", (c) => documentService.setVersionApproval(c, f.sharedVersion, { state: "REJECTED" })),
   "document.setSharing": w("document", (c) => documentService.setSharing(c, f.sharedDoc, { sharedWithSubcontractors: "on" })),
   "profile.getProfile": r("profile", (c) => profileService.getProfile({ kind: "user", user: c.user, meta: c.meta, locale: "fi" })),

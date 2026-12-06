@@ -9,7 +9,7 @@ Merkinnät: ✅ valmis · 🟡 osittain tai jatkotyötä · ⏸️ odottaa omist
 
 ## 1. Missä ollaan
 
-Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jälkeen on tehty omistajan pyytämiä lisäosia. Viimeisin muutos (2026-12-06) on Oma profiili -sivu, jolla käyttäjä muokkaa rekisteröitymistietojaan.
+Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jälkeen on tehty omistajan pyytämiä lisäosia. Järjestelmä on julkaistu Azureen `main`-haarasta (viimeisin julkaisu 2026-11-26). Viimeisin muutos (2026-12-06) on Oma profiili -sivu, joka odottaa yhdistämistä `main`-haaraan.
 
 ### Build Masterin julkaisut
 
@@ -36,7 +36,12 @@ Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jä
 | ✅ Jäsenten oikeudet ja rekisteröinti | Henkilökohtaiset lisäoikeudet, rekisteröitymislomake ensimmäisellä kirjautumisella, Oma profiili -sivu (2026-12-06) | 2026-11-18 | [0030](adr/0030-member-access-and-registration.md) |
 | 🟡 Avustaja, vaihe 1 | Ääni- ja tekstiavustaja ehdottaa toimintoja, ihminen vahvistaa; puhe Azure AI Speechillä | 2026-11-18 | [0031](adr/0031-assistant.md) |
 | 🟡 Markkinointiautomaatio | Hankintojen etsintä (TED, verkkohaku, kantaverkkoyhtiöt, Hilma), kirjeluonnokset, soittolistat, ihminen hyväksyy lähetykset; hienosäätö käynnissä | 2026-11-17 | [0032](adr/0032-marketing-automation.md), [MARKETING_GUIDE](MARKETING_GUIDE.md) |
-| 🟡 Azure-tuotanto | Arkkitehtuuri ja käyttöönotto-ohje valmiina; tuotantoon viennin tila ei näy repositoriossa | — | [0024](adr/0024-azure-hosting.md), [DEPLOY_AZURE](DEPLOY_AZURE.md) |
+| ✅ Myyntiasiakirjat | Tilausvahvistukset, laskut ja hyvityslaskut PDF:nä SK Infran asettelulla, lähetys sähköpostilla, vuokra- ja myyntiehdot | 2026-11-24 | [0033](adr/0033-sales-documents.md) |
+| ✅ Työmaakartta | Työmaan pohjakuva, kohteiden raahaus kartalle, tehtävät ja poikkeamat kohteisiin | 2026-11-24 | [0034](adr/0034-site-map.md) |
+| ✅ Tekoälyn kuukausikaton sarjallistus | Budjettivaraukset estävät katon ylityksen yhtäaikaisissa ajoissa | 2026-11-25 | [0035](adr/0035-ai-budget-holds.md) |
+| ✅ Nosto- ja resurssitilausten tiedot | Tarkemmat tiedot logistiikkapyynnöissä | 2026-11-25 | [0036](adr/0036-lift-order-details.md) |
+| ✅ Roolikohtaiset käyttäjäpolut | Jokainen rooli kävi demoprojektin läpi puhelimella ja työpöydällä; löydökset korjattu (mm. "Odottaa päätöstäsi", aliurakoitsijan dokumenttitoimitus, roolikohtainen alapalkki) | 2026-11-26 | [0037](adr/0037-role-journeys.md) |
+| 🟡 Azure-tuotanto | Julkaisuputki käytössä: `main`-haara julkaistaan Azureen (viimeisin julkaisu 2026-11-26) | — | [0024](adr/0024-azure-hosting.md), [DEPLOY_AZURE](DEPLOY_AZURE.md) |
 
 ## 2. Mihin ollaan menossa
 
@@ -55,11 +60,11 @@ Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jä
 | ⏸️ Avustaja, vaihe 3: WhatsApp | Avustaja WhatsAppissa, henkilöt tunnistetaan rekisteröinnin puhelinnumeroista. Vaatii oman hyväksynnän | [0031](adr/0031-assistant.md) |
 | ⏸️ Resurssioptimointi | Automaattinen uudelleenaikataulutus ja yritysten yhteinen resurssipooli. Ehdotukset jäisivät aina ihmisen hyväksyttäviksi | [0026](adr/0026-production-control.md), [V8_PLAN](V8_PLAN.md) |
 | ⏸️ Konsernin yhteiset resurssit tuotannonohjaukseen ja rotaatioon | Nyt miehitysehdokkaina ja rotaatiossa ovat vain yrityksen omat henkilöt; yhteiset resurssit varataan varaussivulta | [0026](adr/0026-production-control.md), [0027](adr/0027-workforce-rotation.md) |
+| ⏸️ Aliurakoitsijan tehtävälista ja työn kuittaus | Vaatii päätöksen tietomallista: tahtitehtävää ei vielä liitetä aliurakoitsijaan | [0037](adr/0037-role-journeys.md) |
 | ⏸️ Tekoälyn automaattiset puhelut | Vaatii erillisen päätöksen ja jokaisen henkilön ennakkosuostumuksen; nyt käytössä soittolista | [0032](adr/0032-marketing-automation.md) |
 
 ### Tunnetut rajoitukset ja mahdolliset parannukset
 - 💡 **Tekoälyajot taustajonoon:** katsaus kestää 10–60 s, ja sivu odottaa sen ajan ([V8](V8_REPORT.md)).
-- 💡 **Kuukausikaton sarjallistus:** kaksi yhtäaikaista ajoa voi ylittää katon enintään yhden ajon verran ([V8](V8_REPORT.md)).
 - 💡 **Hilma-rajapinta:** nyt Hilman ja kantaverkkoyhtiöiden tiedot haetaan verkkohaulla; virallinen rajapinta voidaan lisätä avaimella ([0032](adr/0032-marketing-automation.md)).
 - 💡 **Markkinointivastausten seuranta:** vastaukset menevät myyjien postilaatikkoihin, ja myyjä merkitsee liidin tilan käsin ([0032](adr/0032-marketing-automation.md)).
 - 💡 **Tekoälylle REST-rajapinta** (`/api/v1`) ([V8](V8_REPORT.md)).
