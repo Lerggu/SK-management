@@ -386,13 +386,16 @@ async function main() {
   await taktPlanService.propose(pmCtx, v1.id);
   await taktPlanService.approve(pmCtx, v1.id);
 
-  // Progress: finished work up to yesterday, today's work half done.
+  // Progress: last week's work finished, this week's started work half done.
+  // (Finishing this week's work too left nothing open on Fridays, as the
+  // 15-day train ends then.)
   const todayIso = isoDateString(today);
+  const thisMondayIso = isoDateString(weekStart(today));
   const baselineBoard = await taktPlanService.board(pmCtx, taktPlan.id);
   const byKey = (wp: string, area: string) => baselineBoard.activities.find((a) => a.workPackage.code === wp && a.taktArea.code === area)!;
   for (const a of [...baselineBoard.activities].sort((x, y) => (x.plannedStart ?? "").localeCompare(y.plannedStart ?? ""))) {
     if (!a.plannedStart || !a.plannedEnd) continue;
-    if (a.plannedEnd < todayIso) await taktActivityService.recordProgress(supervisorCtx, a.id, { progressPct: "100", reportDate: a.plannedEnd, note: "Valmis" });
+    if (a.plannedEnd < thisMondayIso) await taktActivityService.recordProgress(supervisorCtx, a.id, { progressPct: "100", reportDate: a.plannedEnd, note: "Valmis" });
     else if (a.plannedStart <= todayIso) await taktActivityService.recordProgress(supervisorCtx, a.id, { progressPct: "50", reportDate: todayIso, note: "Työ käynnissä" });
   }
   const drawings = await taktActivityService.addConstraint(supervisorCtx, byKey("KY", "A1").id, { type: "DRAWINGS", description: "Kytkentäkaaviot rev. B hyväksytty" });
@@ -435,7 +438,7 @@ async function main() {
   await employeeService.create(purentCeo, { employeeNumber: "P-002", firstName: "Laura", lastName: "Leikki", trade: "Työnjohto", jobTitle: "Foreman" });
   const forklift = await equipmentTypeService.create(purentCeo, { name: "Trukki", category: "FORKLIFT" });
   // Shared with the group: SK Infra may book it (Purent approves; ownership stays with Purent).
-  const purentForklift = await equipmentService.create(purentCeo, { equipmentTypeId: forklift.id, assetNumber: "PU-EQ-01", name: "Forklift 2.5 t", manufacturer: "Linde", nextInspectionDate: "2026-11-30", shareableInGroup: "on" });
+  const purentForklift = await equipmentService.create(purentCeo, { equipmentTypeId: forklift.id, assetNumber: "PU-EQ-01", name: "Forklift 2.5 t", manufacturer: "Linde", nextInspectionDate: isoDateString(addDays(new Date(`${todayInDisplayZone()}T00:00:00Z`), 90)), shareableInGroup: "on" });
 
   // ── V4: logistics at Data Hall A (SK Infra Demo) ──────────────────
   const logCtx = await ctxFor("logistics@skinfra.example.com", "sk-infra-demo");
