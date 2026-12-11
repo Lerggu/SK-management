@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ROLE_TEMPLATES, type PermissionKey, type RequestContext, type RoleTemplateKey } from "@/platform/authz";
-import { mobilePrimary, navGroups } from "./nav";
+import { externalHome, mobilePrimary, navGroups } from "./nav";
 
 function ctx(perms: PermissionKey[], opts: { external?: boolean } = {}): RequestContext {
   return {
@@ -26,7 +26,7 @@ describe("grouped navigation", () => {
     expect(shape(ctx(role("CEO")), "e1")).toEqual({
       home: ["dashboard"],
       projectsGroup: ["projects", "time", "documents"],
-      productionGroup: ["takt", "logistics", "lifting", "materials"],
+      productionGroup: ["takt", "logistics", "lifting", "materials", "warehouse"],
       hseGroup: ["hse"],
       peopleGroup: ["workforce", "myCard", "teams", "rotation", "matrix", "qualifications", "hrOverview", "hrSettings"],
       equipmentGroup: ["equipment"],
@@ -46,6 +46,15 @@ describe("grouped navigation", () => {
 
   it("external members only see the portal", () => {
     expect(shape(ctx(role("SUBCONTRACTOR"), { external: true }))).toEqual({ portalGroup: ["portal"] });
+    expect(externalHome(ctx(role("CLIENT"), { external: true }))).toBe("/c/x/portal");
+  });
+
+  it("the customer's warehouse sees only the warehouse orders (ADR 0038)", () => {
+    const store = ctx(role("CUSTOMER_WAREHOUSE"), { external: true });
+    expect(shape(store)).toEqual({ portalGroup: ["warehouse"] });
+    expect(externalHome(store)).toBe("/c/x/warehouse");
+    expect(shape(ctx(role("EMPLOYEE"))).productionGroup).not.toContain("warehouse");
+    expect(shape(ctx(role("SUPERVISOR"))).productionGroup).toContain("warehouse");
   });
 
   it("links point into the company", () => {

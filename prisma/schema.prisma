@@ -223,6 +223,11 @@ model Company {
   siteMaps               SiteMap[]
   siteMapObjects         SiteMapObject[]
   siteMapTaskPins        SiteMapTaskPin[]
+  warehouses             Warehouse[]
+  warehouseItems         WarehouseItem[]
+  warehouseMovements     WarehouseMovement[]
+  warehouseOrders        WarehouseOrder[]
+  warehouseOrderLines    WarehouseOrderLine[]
 
   @@index([organizationId])
   @@map("companies")
@@ -512,6 +517,7 @@ model Project {
   clientApprovals   VariationClientApproval[]
   aiRuns            AiRun[]
   aiRecommendations AiRecommendation[]
+  warehouses        Warehouse[]
 
   @@unique([companyId, id])
   @@unique([companyId, code])
@@ -551,6 +557,7 @@ model Site {
   logisticsRequests  LogisticsRequest[]
   logisticsLocations LogisticsLocation[]
   siteMaps           SiteMap[]
+  warehouseOrders    WarehouseOrder[]
   siteMapObjects     SiteMapObject[]
   deliveries         Delivery[]
   liftPlans          LiftPlan[]
@@ -1690,44 +1697,44 @@ enum LogisticsRequestStatus {
 }
 
 model LogisticsRequest {
-  id              String                 @id @default(uuid(7)) @db.Uuid
-  companyId       String                 @map("company_id") @db.Uuid
-  projectId       String                 @map("project_id") @db.Uuid
-  siteId          String                 @map("site_id") @db.Uuid
-  activityId      String?                @map("activity_id") @db.Uuid
-  serviceType     LogisticsServiceType   @map("service_type")
-  title           String
-  requestedStart  DateTime               @map("requested_start") @db.Timestamptz(6)
-  requestedEnd    DateTime               @map("requested_end") @db.Timestamptz(6)
-  loadDescription String?                @map("load_description")
-  weightKg        Decimal?               @map("weight_kg") @db.Decimal(10, 1)
-  dimensions      String?
-  pickup          String?
-  destination     String?
-  equipmentTypeId String?                @map("equipment_type_id") @db.Uuid
+  id                 String                 @id @default(uuid(7)) @db.Uuid
+  companyId          String                 @map("company_id") @db.Uuid
+  projectId          String                 @map("project_id") @db.Uuid
+  siteId             String                 @map("site_id") @db.Uuid
+  activityId         String?                @map("activity_id") @db.Uuid
+  serviceType        LogisticsServiceType   @map("service_type")
+  title              String
+  requestedStart     DateTime               @map("requested_start") @db.Timestamptz(6)
+  requestedEnd       DateTime               @map("requested_end") @db.Timestamptz(6)
+  loadDescription    String?                @map("load_description")
+  weightKg           Decimal?               @map("weight_kg") @db.Decimal(10, 1)
+  dimensions         String?
+  pickup             String?
+  destination        String?
+  equipmentTypeId    String?                @map("equipment_type_id") @db.Uuid
   /// Production control: task type that defines the resource needs (ADR 0026).
-  taskTypeId      String?                @map("task_type_id") @db.Uuid
+  taskTypeId         String?                @map("task_type_id") @db.Uuid
   /// Lift and resource order details (ADR 0036): radius, lifting accessories,
   /// extra crew and the responsible person on site.
-  liftRadiusM        Decimal?            @map("lift_radius_m") @db.Decimal(5, 1)
-  liftingAccessories String?             @map("lifting_accessories")
-  riggerCount        Int?                @map("rigger_count")
-  extraCrew          String?             @map("extra_crew")
-  contactName        String?             @map("contact_name")
-  contactPhone       String?             @map("contact_phone")
-  contactEmail       String?             @map("contact_email")
-  priority        LogisticsPriority      @default(NORMAL)
-  status          LogisticsRequestStatus @default(DRAFT)
-  note            String?
-  decisionNote    String?                @map("decision_note")
-  requestedAt     DateTime?              @map("requested_at") @db.Timestamptz(6)
-  requestedById   String?                @map("requested_by") @db.Uuid
-  approvedAt      DateTime?              @map("approved_at") @db.Timestamptz(6)
-  approvedById    String?                @map("approved_by") @db.Uuid
-  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdById     String?                @map("created_by") @db.Uuid
-  updatedAt       DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
-  updatedById     String?                @map("updated_by") @db.Uuid
+  liftRadiusM        Decimal?               @map("lift_radius_m") @db.Decimal(5, 1)
+  liftingAccessories String?                @map("lifting_accessories")
+  riggerCount        Int?                   @map("rigger_count")
+  extraCrew          String?                @map("extra_crew")
+  contactName        String?                @map("contact_name")
+  contactPhone       String?                @map("contact_phone")
+  contactEmail       String?                @map("contact_email")
+  priority           LogisticsPriority      @default(NORMAL)
+  status             LogisticsRequestStatus @default(DRAFT)
+  note               String?
+  decisionNote       String?                @map("decision_note")
+  requestedAt        DateTime?              @map("requested_at") @db.Timestamptz(6)
+  requestedById      String?                @map("requested_by") @db.Uuid
+  approvedAt         DateTime?              @map("approved_at") @db.Timestamptz(6)
+  approvedById       String?                @map("approved_by") @db.Uuid
+  createdAt          DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById        String?                @map("created_by") @db.Uuid
+  updatedAt          DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedById        String?                @map("updated_by") @db.Uuid
 
   company       Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
   site          Site                 @relation(fields: [companyId, projectId, siteId], references: [companyId, projectId, id], onDelete: Restrict)
@@ -2106,13 +2113,13 @@ model Customer {
   updatedById String?   @map("updated_by") @db.Uuid
   archivedAt  DateTime? @map("archived_at") @db.Timestamptz(6)
 
-  company       Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  contacts      Contact[]
-  opportunities Opportunity[]
-  quotes        Quote[]
-  contracts     Contract[]
-  projects      Project[]
-  candidates    InvoiceCandidate[]
+  company        Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  contacts       Contact[]
+  opportunities  Opportunity[]
+  quotes         Quote[]
+  contracts      Contract[]
+  projects       Project[]
+  candidates     InvoiceCandidate[]
   salesDocuments SalesDocument[]
 
   @@unique([companyId, id])
@@ -3696,7 +3703,7 @@ model LogisticsDeviation {
 
   request   LogisticsRequest?         @relation(fields: [companyId, requestId], references: [companyId, id], onDelete: Restrict)
   mapObject SiteMapObject?            @relation(fields: [companyId, projectId, mapObjectId], references: [companyId, projectId, id], onDelete: Restrict)
-  photos  LogisticsDeviationPhoto[]
+  photos    LogisticsDeviationPhoto[]
 
   @@unique([companyId, id])
   @@index([companyId, requestId, status])
@@ -4207,84 +4214,84 @@ model BillingSettings {
 }
 
 model SalesDocument {
-  id               String              @id @default(uuid(7)) @db.Uuid
-  companyId        String              @map("company_id") @db.Uuid
-  kind             SalesDocumentKind
-  status           SalesDocumentStatus @default(DRAFT)
+  id                  String              @id @default(uuid(7)) @db.Uuid
+  companyId           String              @map("company_id") @db.Uuid
+  kind                SalesDocumentKind
+  status              SalesDocumentStatus @default(DRAFT)
   /// Assigned when issued: order confirmations and invoices have their own series; credit notes use the invoice series.
-  number           String?
-  language         String              @default("fi")
-  customerId       String?             @map("customer_id") @db.Uuid
-  projectId        String?             @map("project_id") @db.Uuid
+  number              String?
+  language            String              @default("fi")
+  customerId          String?             @map("customer_id") @db.Uuid
+  projectId           String?             @map("project_id") @db.Uuid
   /// Invoice made from an order confirmation, or the invoice a credit note credits.
-  sourceDocumentId String?             @map("source_document_id") @db.Uuid
-  title            String?
+  sourceDocumentId    String?             @map("source_document_id") @db.Uuid
+  title               String?
   /// The customer's number in our register, printed next to the billing and delivery address.
-  buyerCustomerNumber String?          @map("buyer_customer_number")
-  buyerName        String              @map("buyer_name")
-  buyerBusinessId  String?             @map("buyer_business_id")
-  buyerVatNumber   String?             @map("buyer_vat_number")
-  buyerAddress     String?             @map("buyer_address")
-  buyerPostalCode  String?             @map("buyer_postal_code")
-  buyerCity        String?             @map("buyer_city")
-  buyerCountry     String?             @map("buyer_country")
-  buyerContact     String?             @map("buyer_contact")
-  buyerEmail       String?             @map("buyer_email")
+  buyerCustomerNumber String?             @map("buyer_customer_number")
+  buyerName           String              @map("buyer_name")
+  buyerBusinessId     String?             @map("buyer_business_id")
+  buyerVatNumber      String?             @map("buyer_vat_number")
+  buyerAddress        String?             @map("buyer_address")
+  buyerPostalCode     String?             @map("buyer_postal_code")
+  buyerCity           String?             @map("buyer_city")
+  buyerCountry        String?             @map("buyer_country")
+  buyerContact        String?             @map("buyer_contact")
+  buyerEmail          String?             @map("buyer_email")
   /// The customer's order number or reference.
-  buyerReference   String?             @map("buyer_reference")
+  buyerReference      String?             @map("buyer_reference")
   /// The customer's order number (Tilausnumeronne).
-  buyerOrderNumber String?             @map("buyer_order_number")
+  buyerOrderNumber    String?             @map("buyer_order_number")
   /// Order mark (Tilausmerkki).
-  orderMark        String?             @map("order_mark")
+  orderMark           String?             @map("order_mark")
   /// Our reference (Viitteemme).
-  ourReference     String?             @map("our_reference")
+  ourReference        String?             @map("our_reference")
   /// Salesperson (Myyjä).
-  salesperson      String?
-  issueDate        DateTime            @map("issue_date") @db.Date
-  dueDate          DateTime?           @map("due_date") @db.Date
-  deliveryDate     DateTime?           @map("delivery_date") @db.Date
-  deliveryTerms    String?             @map("delivery_terms")
-  deliveryMethod   String?             @map("delivery_method")
-  deliveryAddress  String?             @map("delivery_address")
+  salesperson         String?
+  issueDate           DateTime            @map("issue_date") @db.Date
+  dueDate             DateTime?           @map("due_date") @db.Date
+  deliveryDate        DateTime?           @map("delivery_date") @db.Date
+  deliveryTerms       String?             @map("delivery_terms")
+  deliveryMethod      String?             @map("delivery_method")
+  deliveryAddress     String?             @map("delivery_address")
   /// Toimitustieto and Toimitusteksti.
-  deliveryInfo     String?             @map("delivery_info")
-  deliveryText     String?             @map("delivery_text")
-  paymentTerms     String?             @map("payment_terms")
-  vatMode          SalesVatMode        @default(STANDARD) @map("vat_mode")
-  notes            String?
+  deliveryInfo        String?             @map("delivery_info")
+  deliveryText        String?             @map("delivery_text")
+  paymentTerms        String?             @map("payment_terms")
+  vatMode             SalesVatMode        @default(STANDARD) @map("vat_mode")
+  notes               String?
   /// Which terms are attached: rental terms, sales terms or none.
-  termsType        SalesTermsType      @default(NONE) @map("terms_type")
+  termsType           SalesTermsType      @default(NONE) @map("terms_type")
   /// Terms printed after the totals (a copy of the chosen terms, editable in the draft).
-  termsTitle       String?             @map("terms_title")
-  terms            String?
-  currency         String              @default("EUR") @db.Char(3)
+  termsTitle          String?             @map("terms_title")
+  terms               String?
+  currency            String              @default("EUR") @db.Char(3)
   /// Finnish reference number of an invoice (viitenumero).
-  referenceNumber  String?             @map("reference_number")
-  totalNet         Decimal?            @map("total_net") @db.Decimal(14, 2)
-  totalVat         Decimal?            @map("total_vat") @db.Decimal(14, 2)
-  totalGross       Decimal?            @map("total_gross") @db.Decimal(14, 2)
+  referenceNumber     String?             @map("reference_number")
+  totalNet            Decimal?            @map("total_net") @db.Decimal(14, 2)
+  totalVat            Decimal?            @map("total_vat") @db.Decimal(14, 2)
+  totalGross          Decimal?            @map("total_gross") @db.Decimal(14, 2)
   /// The PDF as issued; re-sends use these exact bytes.
-  pdfStorageKey    String?             @map("pdf_storage_key")
-  pdfSha256        String?             @map("pdf_sha256") @db.Char(64)
-  pdfSizeBytes     Int?                @map("pdf_size_bytes")
-  issuedAt         DateTime?           @map("issued_at") @db.Timestamptz(6)
-  issuedById       String?             @map("issued_by") @db.Uuid
-  sentAt           DateTime?           @map("sent_at") @db.Timestamptz(6)
-  sendCount        Int                 @default(0) @map("send_count")
-  voidedAt         DateTime?           @map("voided_at") @db.Timestamptz(6)
-  voidedById       String?             @map("voided_by") @db.Uuid
-  voidReason       String?             @map("void_reason")
-  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdById      String?             @map("created_by") @db.Uuid
-  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
-  updatedById      String?             @map("updated_by") @db.Uuid
-  archivedAt       DateTime?           @map("archived_at") @db.Timestamptz(6)
+  pdfStorageKey       String?             @map("pdf_storage_key")
+  pdfSha256           String?             @map("pdf_sha256") @db.Char(64)
+  pdfSizeBytes        Int?                @map("pdf_size_bytes")
+  issuedAt            DateTime?           @map("issued_at") @db.Timestamptz(6)
+  issuedById          String?             @map("issued_by") @db.Uuid
+  sentAt              DateTime?           @map("sent_at") @db.Timestamptz(6)
+  sendCount           Int                 @default(0) @map("send_count")
+  voidedAt            DateTime?           @map("voided_at") @db.Timestamptz(6)
+  voidedById          String?             @map("voided_by") @db.Uuid
+  voidReason          String?             @map("void_reason")
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById         String?             @map("created_by") @db.Uuid
+  updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedById         String?             @map("updated_by") @db.Uuid
+  archivedAt          DateTime?           @map("archived_at") @db.Timestamptz(6)
 
-  company  Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  customer Customer?             @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: Restrict)
-  project  Project?              @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: Restrict)
-  source   SalesDocument?        @relation("SalesDocumentSource", fields: [companyId, sourceDocumentId], references: [companyId, id], onDelete: Restrict)
-  derived  SalesDocument[]       @relation("SalesDocumentSource")
+  company  Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  customer Customer?           @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: Restrict)
+  project  Project?            @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: Restrict)
+  source   SalesDocument?      @relation("SalesDocumentSource", fields: [companyId, sourceDocumentId], references: [companyId, id], onDelete: Restrict)
+  derived  SalesDocument[]     @relation("SalesDocumentSource")
   lines    SalesDocumentLine[]
   sends    SalesDocumentSend[]
 
@@ -4295,28 +4302,28 @@ model SalesDocument {
 }
 
 model SalesDocumentLine {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  companyId   String   @map("company_id") @db.Uuid
-  documentId  String   @map("document_id") @db.Uuid
-  sortOrder   Int      @default(0) @map("sort_order")
-  productCode String?  @map("product_code")
-  name        String
-  description String?
+  id           String   @id @default(uuid(7)) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  documentId   String   @map("document_id") @db.Uuid
+  sortOrder    Int      @default(0) @map("sort_order")
+  productCode  String?  @map("product_code")
+  name         String
+  description  String?
   /// Negative only on credit notes.
-  quantity    Decimal  @db.Decimal(14, 3)
+  quantity     Decimal  @db.Decimal(14, 3)
   /// Unit of the quantity (kpl, m, h, …).
-  unit        String   @default("kpl")
-  unitPrice   Decimal  @map("unit_price") @db.Decimal(14, 2)
-  discountPct Decimal  @default(0) @map("discount_pct") @db.Decimal(5, 2)
-  vatRate     Decimal  @map("vat_rate") @db.Decimal(5, 2)
+  unit         String   @default("kpl")
+  unitPrice    Decimal  @map("unit_price") @db.Decimal(14, 2)
+  discountPct  Decimal  @default(0) @map("discount_pct") @db.Decimal(5, 2)
+  vatRate      Decimal  @map("vat_rate") @db.Decimal(5, 2)
   /// Delivery time of the line, free text (e.g. "vko 50" or a date).
-  deliveryTime String? @map("delivery_time")
+  deliveryTime String?  @map("delivery_time")
   /// round(quantity × unit price × (1 − discount %), 2), without VAT.
-  amount      Decimal  @db.Decimal(14, 2)
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdById String?  @map("created_by") @db.Uuid
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-  updatedById String?  @map("updated_by") @db.Uuid
+  amount       Decimal  @db.Decimal(14, 2)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById  String?  @map("created_by") @db.Uuid
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedById  String?  @map("updated_by") @db.Uuid
 
   document SalesDocument @relation(fields: [companyId, documentId], references: [companyId, id], onDelete: Restrict)
 
@@ -4446,4 +4453,175 @@ model SiteMapTaskPin {
   @@unique([companyId, siteId, requestId])
   @@index([companyId, siteId])
   @@map("site_map_task_pins")
+}
+
+// ── Warehouse orders from the customer's warehouse (ADR 0038) ─────────
+
+enum WarehouseOrderStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  CONFIRMED
+  SHIPPED
+  RECEIVED
+  REJECTED
+  CANCELLED
+}
+
+enum WarehouseMovementKind {
+  RECEIPT
+  ISSUE
+  ADJUSTMENT
+}
+
+/// The customer's warehouse that supplies a project. Owned by the company
+/// that records it (owner requirement 3); `owner_name` names the customer.
+model Warehouse {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  projectId   String    @map("project_id") @db.Uuid
+  name        String
+  ownerName   String?   @map("owner_name")
+  address     String?
+  notes       String?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedById String?   @map("updated_by") @db.Uuid
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(6)
+
+  company Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  project Project          @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: Restrict)
+  items   WarehouseItem[]
+  orders  WarehouseOrder[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, projectId, id])
+  @@index([companyId, projectId, archivedAt])
+  @@map("warehouses")
+}
+
+/// A stock item (nimike) of a warehouse. `balance` is maintained only by the
+/// append-only movements (trigger) and can never go negative (CHECK).
+model WarehouseItem {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  projectId   String    @map("project_id") @db.Uuid
+  warehouseId String    @map("warehouse_id") @db.Uuid
+  code        String
+  name        String
+  unit        String
+  balance     Decimal   @default(0) @db.Decimal(14, 3)
+  notes       String?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedById String?   @map("updated_by") @db.Uuid
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(6)
+
+  company    Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  warehouse  Warehouse            @relation(fields: [companyId, projectId, warehouseId], references: [companyId, projectId, id], onDelete: Restrict)
+  movements  WarehouseMovement[]
+  orderLines WarehouseOrderLine[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, warehouseId, id])
+  @@index([companyId, warehouseId, archivedAt])
+  @@map("warehouse_items")
+}
+
+/// Append-only stock movement (DB trigger blocks UPDATE/DELETE). `quantity`
+/// is signed: receipts are positive, issues negative, adjustments either.
+model WarehouseMovement {
+  id          String                @id @default(uuid(7)) @db.Uuid
+  companyId   String                @map("company_id") @db.Uuid
+  warehouseId String                @map("warehouse_id") @db.Uuid
+  itemId      String                @map("item_id") @db.Uuid
+  kind        WarehouseMovementKind
+  quantity    Decimal               @db.Decimal(14, 3)
+  orderId     String?               @map("order_id") @db.Uuid
+  note        String?
+  movedAt     DateTime              @default(now()) @map("moved_at") @db.Timestamptz(6)
+  movedById   String?               @map("moved_by") @db.Uuid
+
+  company Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  item    WarehouseItem   @relation(fields: [companyId, warehouseId, itemId], references: [companyId, warehouseId, id], onDelete: Restrict)
+  order   WarehouseOrder? @relation(fields: [companyId, warehouseId, orderId], references: [companyId, warehouseId, id], onDelete: Restrict)
+
+  @@index([companyId, itemId, movedAt])
+  @@map("warehouse_movements")
+}
+
+/// An order from a site to the customer's warehouse: the site orders, the
+/// logistics manager approves, the warehouse confirms and ships, the site
+/// acknowledges receipt. No prices (owner decision).
+model WarehouseOrder {
+  id            String               @id @default(uuid(7)) @db.Uuid
+  companyId     String               @map("company_id") @db.Uuid
+  projectId     String               @map("project_id") @db.Uuid
+  siteId        String               @map("site_id") @db.Uuid
+  warehouseId   String               @map("warehouse_id") @db.Uuid
+  number        Int
+  status        WarehouseOrderStatus @default(DRAFT)
+  neededBy      DateTime?            @map("needed_by") @db.Date
+  deliveryDate  DateTime?            @map("delivery_date") @db.Date
+  note          String?
+  decisionNote  String?              @map("decision_note")
+  warehouseNote String?              @map("warehouse_note")
+  receiptNote   String?              @map("receipt_note")
+  submittedAt   DateTime?            @map("submitted_at") @db.Timestamptz(6)
+  submittedById String?              @map("submitted_by") @db.Uuid
+  approvedAt    DateTime?            @map("approved_at") @db.Timestamptz(6)
+  approvedById  String?              @map("approved_by") @db.Uuid
+  confirmedAt   DateTime?            @map("confirmed_at") @db.Timestamptz(6)
+  confirmedById String?              @map("confirmed_by") @db.Uuid
+  shippedAt     DateTime?            @map("shipped_at") @db.Timestamptz(6)
+  shippedById   String?              @map("shipped_by") @db.Uuid
+  receivedAt    DateTime?            @map("received_at") @db.Timestamptz(6)
+  receivedById  String?              @map("received_by") @db.Uuid
+  closedAt      DateTime?            @map("closed_at") @db.Timestamptz(6)
+  closedById    String?              @map("closed_by") @db.Uuid
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById   String?              @map("created_by") @db.Uuid
+  updatedAt     DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedById   String?              @map("updated_by") @db.Uuid
+
+  company   Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  site      Site                 @relation(fields: [companyId, projectId, siteId], references: [companyId, projectId, id], onDelete: Restrict)
+  warehouse Warehouse            @relation(fields: [companyId, projectId, warehouseId], references: [companyId, projectId, id], onDelete: Restrict)
+  lines     WarehouseOrderLine[]
+  movements WarehouseMovement[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, warehouseId, id])
+  @@unique([companyId, number])
+  @@index([companyId, projectId, status])
+  @@map("warehouse_orders")
+}
+
+/// One item of an order: what the site asked for, what the warehouse
+/// confirmed and shipped, and what arrived.
+model WarehouseOrderLine {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  warehouseId  String   @map("warehouse_id") @db.Uuid
+  orderId      String   @map("order_id") @db.Uuid
+  itemId       String   @map("item_id") @db.Uuid
+  position     Int
+  requestedQty Decimal  @map("requested_qty") @db.Decimal(14, 3)
+  confirmedQty Decimal? @map("confirmed_qty") @db.Decimal(14, 3)
+  shippedQty   Decimal? @map("shipped_qty") @db.Decimal(14, 3)
+  receivedQty  Decimal? @map("received_qty") @db.Decimal(14, 3)
+  receiptNote  String?  @map("receipt_note")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  order   WarehouseOrder @relation(fields: [companyId, warehouseId, orderId], references: [companyId, warehouseId, id], onDelete: Cascade)
+  item    WarehouseItem  @relation(fields: [companyId, warehouseId, itemId], references: [companyId, warehouseId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([orderId, itemId])
+  @@index([companyId, orderId])
+  @@map("warehouse_order_lines")
 }

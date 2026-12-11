@@ -1,6 +1,6 @@
 # SK Management — roadmap
 
-- Päivitetty: 2026-12-06
+- Päivitetty: 2026-12-11
 - Lähteet: versioraportit [`V1_REPORT.md`](V1_REPORT.md) … [`V8_REPORT.md`](V8_REPORT.md) ja päätöskirjaukset [`adr/`](adr/)
 
 Tämä on yhteenveto siitä, missä ollaan ja mihin ollaan menossa. Yksityiskohdat ja perustelut ovat linkitetyissä raporteissa ja ADR:issä. Päivitä tämä tiedosto aina, kun jokin vaihe valmistuu tai omistaja tekee uuden päätöksen.
@@ -9,7 +9,7 @@ Merkinnät: ✅ valmis · 🟡 osittain tai jatkotyötä · ⏸️ odottaa omist
 
 ## 1. Missä ollaan
 
-Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jälkeen on tehty omistajan pyytämiä lisäosia. Järjestelmä on julkaistu Azureen `main`-haarasta (viimeisin julkaisu 2026-11-26). Viimeisin muutos (2026-12-06) on Oma profiili -sivu, joka odottaa yhdistämistä `main`-haaraan.
+Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jälkeen on tehty omistajan pyytämiä lisäosia. Järjestelmä on julkaistu Azureen `main`-haarasta (viimeisin julkaisu 2026-11-26). Uusimmat muutokset ovat varastotilaukset asiakkaan varastosta (2026-12-11) ja Oma profiili -sivu (2026-12-06). Ne odottavat yhdistämistä `main`-haaraan.
 
 ### Build Masterin julkaisut
 
@@ -41,6 +41,7 @@ Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jä
 | ✅ Tekoälyn kuukausikaton sarjallistus | Budjettivaraukset estävät katon ylityksen yhtäaikaisissa ajoissa | 2026-11-25 | [0035](adr/0035-ai-budget-holds.md) |
 | ✅ Nosto- ja resurssitilausten tiedot | Tarkemmat tiedot logistiikkapyynnöissä | 2026-11-25 | [0036](adr/0036-lift-order-details.md) |
 | ✅ Roolikohtaiset käyttäjäpolut | Jokainen rooli kävi demoprojektin läpi puhelimella ja työpöydällä; löydökset korjattu (mm. "Odottaa päätöstäsi", aliurakoitsijan dokumenttitoimitus, roolikohtainen alapalkki) | 2026-11-26 | [0037](adr/0037-role-journeys.md) |
+| 🟡 Varastotilaukset | Tilaus asiakkaan varastosta: työmaa tilaa, logistiikkapäällikkö hyväksyy, varasto vahvistaa ja toimittaa, työmaa kuittaa vastaanoton riveittäin; nimikkeet ja saldot, ei hintoja; uusi ulkoinen rooli Asiakkaan varasto. Odottaa yhdistämistä `main`-haaraan. | 2026-12-11 | [0038](adr/0038-warehouse-orders.md), [WAREHOUSE_GUIDE](WAREHOUSE_GUIDE.md) |
 | 🟡 Azure-tuotanto | Julkaisuputki käytössä: `main`-haara julkaistaan Azureen (viimeisin julkaisu 2026-11-26) | — | [0024](adr/0024-azure-hosting.md), [DEPLOY_AZURE](DEPLOY_AZURE.md) |
 
 ## 2. Mihin ollaan menossa
@@ -67,6 +68,7 @@ Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jä
 - 💡 **Tekoälyajot taustajonoon:** katsaus kestää 10–60 s, ja sivu odottaa sen ajan ([V8](V8_REPORT.md)).
 - 💡 **Hilma-rajapinta:** nyt Hilman ja kantaverkkoyhtiöiden tiedot haetaan verkkohaulla; virallinen rajapinta voidaan lisätä avaimella ([0032](adr/0032-marketing-automation.md)).
 - 💡 **Markkinointivastausten seuranta:** vastaukset menevät myyjien postilaatikkoihin, ja myyjä merkitsee liidin tilan käsin ([0032](adr/0032-marketing-automation.md)).
+- 💡 **Varastotilausten jatko:** toimitus suoraan porttiaikatauluun, vastaanotosta materiaalierät, sähköposti-ilmoitukset varastolle ja työmaalle, osatoimitukset ja vastaanoton valokuvat ([0038](adr/0038-warehouse-orders.md)).
 - 💡 **Tekoälylle REST-rajapinta** (`/api/v1`) ([V8](V8_REPORT.md)).
 
 ## 3. Pelisäännöt

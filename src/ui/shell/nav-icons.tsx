@@ -23,6 +23,7 @@ import {
   Truck,
   Users,
   UsersRound,
+  Warehouse,
   Workflow,
 } from "lucide-react";
 
@@ -36,6 +37,7 @@ export const NAV_ICONS = {
   logistics: PackageCheck,
   lifting: Construction,
   materials: Boxes,
+  warehouse: Warehouse,
   hse: HardHat,
   workforce: Users,
   myCard: IdCard,

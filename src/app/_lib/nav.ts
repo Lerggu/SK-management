@@ -10,6 +10,7 @@ export type NavKey =
   | "logistics"
   | "lifting"
   | "materials"
+  | "warehouse"
   | "hse"
   | "workforce"
   | "myCard"
@@ -47,7 +48,7 @@ export interface NavGroup {
  * own profile, ADR 0030). Internal
  * pages redirect them there (company layout); services still enforce access.
  */
-export const EXTERNAL_PATHS = ["portal", "hse", "documents", "profile"] as const;
+export const EXTERNAL_PATHS = ["portal", "hse", "documents", "profile", "warehouse"] as const;
 
 /** True when `/c/<slug>/<section>/…` is a section external members may use. */
 export function isExternalPath(pathname: string | null): boolean {
@@ -65,9 +66,13 @@ export function navGroups(ctx: RequestContext, opts: { myEmployeeId?: string | n
   const base = `/c/${ctx.company.slug}`;
   if (ctx.external) {
     // One project: open it directly instead of going through the redirecting portal list.
-    const projects = [...ctx.projectGrants.keys()];
+    const projects = [...ctx.projectGrants.keys()].filter((id) => hasExternalPortal(ctx, id));
     const href = projects.length === 1 ? `${base}/portal/${projects[0]}` : `${base}/portal`;
-    return [{ key: "portalGroup", items: [{ key: "portal", href, match: [`${base}/portal`, `${base}/hse`, `${base}/documents`] }] }];
+    const items: NavItem[] = [];
+    if (usesPortal(ctx)) items.push({ key: "portal", href, match: [`${base}/portal`, `${base}/hse`, `${base}/documents`] });
+    // The customer's warehouse (ADR 0038) works in the warehouse orders.
+    if (hasWarehouseAccess(ctx)) items.push({ key: "warehouse", href: `${base}/warehouse` });
+    return [{ key: "portalGroup", items }];
   }
   const has = (p: Parameters<RequestContext["permissions"]["has"]>[0]) => ctx.permissions.has(p);
   const grants = [...ctx.projectGrants.values()];
@@ -91,6 +96,7 @@ export function navGroups(ctx: RequestContext, opts: { myEmployeeId?: string | n
     logistics && { key: "logistics", href: `${base}/logistics` },
     logistics && { key: "lifting", href: `${base}/lifting` },
     hasMaterialAccess(ctx) && { key: "materials", href: `${base}/materials`, match: [`${base}/scan`] },
+    hasWarehouseAccess(ctx) && { key: "warehouse", href: `${base}/warehouse` },
   ]);
   add("hseGroup", [hasHseAccess(ctx) && { key: "hse", href: `${base}/hse` }]);
   // People: the same visibility as the workforce tabs (workforce/_components/hr/access.ts).
@@ -171,6 +177,32 @@ export function hasLogisticsAccess(ctx: RequestContext): boolean {
 /** Material and cable drum visibility, company-wide or through a project role. */
 export function hasMaterialAccess(ctx: RequestContext): boolean {
   return ctx.permissions.has("material.view") || [...ctx.projectGrants.values()].some((g) => g.has("material.view"));
+}
+
+/** Warehouse orders (ADR 0038): internal viewers and the customer's warehouse. */
+export function hasWarehouseAccess(ctx: RequestContext): boolean {
+  const keys = ["warehouse.view", "portal.warehouse"] as const;
+  if (keys.some((k) => ctx.permissions.has(k))) return true;
+  return [...ctx.projectGrants.values()].some((g) => keys.some((k) => g.has(k)));
+}
+
+/** A client or subcontractor portal in the project (the warehouse role has none). */
+function hasExternalPortal(ctx: RequestContext, projectId: string): boolean {
+  const g = ctx.projectGrants.get(projectId);
+  const has = (k: "portal.client" | "portal.subcontractor") => ctx.permissions.has(k) || !!g?.has(k);
+  return has("portal.client") || has("portal.subcontractor");
+}
+
+/** Clients and subcontractors use the portal; a member of the customer's warehouse only does not. */
+function usesPortal(ctx: RequestContext): boolean {
+  if (ctx.permissions.has("portal.client") || ctx.permissions.has("portal.subcontractor")) return true;
+  return [...ctx.projectGrants.keys()].some((id) => hasExternalPortal(ctx, id)) || !hasWarehouseAccess(ctx);
+}
+
+/** Where an external member lands: the portal, or the warehouse orders for the customer's warehouse. */
+export function externalHome(ctx: RequestContext): string {
+  const base = `/c/${ctx.company.slug}`;
+  return usesPortal(ctx) ? `${base}/portal` : `${base}/warehouse`;
 }
 
 /** HSE register or reporting, company-wide or through a project role. */

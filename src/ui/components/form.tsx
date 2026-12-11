@@ -19,7 +19,7 @@ export interface FormState {
 
 type Action = (state: FormState | null, formData: FormData) => Promise<FormState>;
 
-const FormStateContext = React.createContext<FormState | null>(null);
+export const FormStateContext = React.createContext<FormState | null>(null);
 
 /** Server-action form with field errors and preserved input. */
 export function ActionForm({

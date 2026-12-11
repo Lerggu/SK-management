@@ -17,6 +17,7 @@ export const USERS = {
   hse: "hse@skinfra.example.com",
   subcontractor: "subcontractor@example.com",
   hr: "hr@skinfra.example.com",
+  warehouse: "warehouse@example.com",
 } as const;
 
 export const authFile = (user: keyof typeof USERS) => `tests/e2e/.auth/${user}.json`;

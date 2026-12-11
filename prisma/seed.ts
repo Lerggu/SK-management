@@ -49,6 +49,7 @@ import { competenceAreaService, hrSettingsService, jobProfileService, qualificat
 import { assessmentService, authorizationService, clothingService, companyItemService, hrCardService, languageService, orientationService, qualificationService, trainingService } from "@/modules/hr/card.service";
 import { addCalendarMonths } from "@/modules/hr/rules";
 import { staffingService, taskTypeService } from "@/modules/production/service";
+import { warehouseItemService, warehouseOrderService, warehouseService } from "@/modules/warehouse/service";
 
 
 const meta: RequestMeta = { requestId: "seed", ip: null, userAgent: "seed" };
@@ -67,6 +68,7 @@ const SK_USERS = [
   { email: "hr@skinfra.example.com", name: "Helena Henkilöstö", role: "HR_ADMIN" },
   { email: "subcontractor@example.com", name: "Aliurakka Demo Oy", role: "SUBCONTRACTOR" },
   { email: "client@example.com", name: "Asiakas Demo", role: "CLIENT" },
+  { email: "warehouse@example.com", name: "Varasto Demo", role: "CUSTOMER_WAREHOUSE" },
 ] as const;
 
 const PURENT_USERS = [
@@ -784,10 +786,67 @@ async function main() {
     await deviationService.reportOnObject(supervisorCtx, crane.id, { type: "EQUIPMENT_FAULT", comment: "Tukijalan kuormitusanturi antaa hälytyksen – nostot keskeytetty tarkastukseen asti" });
   }
 
+  // ── Warehouse orders from the customer's warehouse (ADR 0038) ──
+  {
+    const whCtx = await ctxFor("warehouse@example.com", "sk-infra-demo");
+    const site = (code: string) => db.site.findFirstOrThrow({ where: { company: { slug: "sk-infra-demo" }, code } });
+    const hall = await site("DH-A");
+    const sub = await site("SS-110");
+    const day = (n: number) => isoDateString(addDays(new Date(`${todayInDisplayZone()}T00:00:00Z`), n));
+    const wh = await warehouseService.create(logisticsCtx, { projectId: hall.projectId, name: "Asiakkaan keskusvarasto", ownerName: "Nordic Data Center Demo Oy", address: "Varastotie 4, Oulu" });
+    const items: Record<string, string> = {};
+    for (const [code, name, unit, stock] of [
+      ["KH-300", "Kaapelihylly 300 mm, 3 m", "kpl", "180"],
+      ["KH-600", "Kaapelihylly 600 mm, 3 m", "kpl", "90"],
+      ["KH-KAN", "Hyllykannake seinään", "kpl", "1200"],
+      ["MCMK-4x16", "Kaapeli MCMK 4x16+16", "m", "2400"],
+      ["AXMK-4x185", "Kaapeli AXMK 4x185S", "m", "900"],
+      ["UPS-RACK", "Laiteräkki 42U", "kpl", "12"],
+    ] as const) {
+      items[code] = (await warehouseItemService.create(whCtx, wh.id, { code, name, unit })).id;
+      await warehouseItemService.recordMovement(whCtx, items[code], { kind: "RECEIPT", quantity: stock, note: "Alkusaldo" });
+    }
+    await warehouseItemService.recordMovement(whCtx, items["KH-KAN"], { kind: "ADJUSTMENT", quantity: "-24", note: "Inventaario: vaurioituneet kannakkeet" });
+    const order = async (siteId: string, neededBy: string, note: string, lines: [string, string][]) =>
+      (await warehouseOrderService.create(supervisorCtx, { siteId, warehouseId: wh.id, neededBy, note, lines: lines.map(([code, quantity]) => ({ itemId: items[code], quantity })) })).id;
+    const lineIds = async (id: string) => (await warehouseOrderService.get(logisticsCtx, id)).lines;
+    const toWarehouse = async (id: string) => {
+      await warehouseOrderService.submit(supervisorCtx, id);
+      await warehouseOrderService.approve(logisticsCtx, id, { note: "Hyväksytty, toimitus portille 1" });
+    };
+    const confirmAndShip = async (id: string, delivery: string, cut: Record<string, string> = {}) => {
+      const ls = await lineIds(id);
+      await warehouseOrderService.confirm(whCtx, id, { deliveryDate: delivery, note: Object.keys(cut).length ? "Osa nimikkeistä jälkitoimituksena" : null, lines: ls.map((l) => ({ lineId: l.id, quantity: cut[l.item.code] ?? l.requestedQty })) });
+      const confirmed = await lineIds(id);
+      await warehouseOrderService.ship(whCtx, id, { lines: confirmed.map((l) => ({ lineId: l.id, quantity: l.confirmedQty ?? "0" })) });
+    };
+    // Received, with one damaged cable length noted on arrival.
+    const done = await order(hall.id, day(-10), "Kaapelihyllyt linjat 1–3", [["KH-300", "40"], ["KH-KAN", "160"], ["MCMK-4x16", "600"]]);
+    await toWarehouse(done);
+    await confirmAndShip(done, day(-11));
+    const doneLines = await lineIds(done);
+    await warehouseOrderService.receive(supervisorCtx, done, {
+      note: "Purettu Kaapelivarastoon",
+      lines: doneLines.map((l) => (l.item.code === "MCMK-4x16" ? { lineId: l.id, quantity: "585", note: "15 m vaurioitunut kelan reunasta" } : { lineId: l.id, quantity: l.shippedQty ?? "0" })),
+    });
+    // Shipped, waiting for the site to acknowledge.
+    const shipped = await order(hall.id, day(1), "Linja 4 hyllyt", [["KH-600", "20"], ["KH-KAN", "80"]]);
+    await toWarehouse(shipped);
+    await confirmAndShip(shipped, day(0));
+    // Approved, waiting for the warehouse (fewer racks available).
+    const approved = await order(sub.id, day(5), "UPS-tilan räkit", [["UPS-RACK", "8"], ["AXMK-4x185", "300"]]);
+    await toWarehouse(approved);
+    // Submitted, waiting for the logistics manager.
+    const submitted = await order(hall.id, day(7), "Linja 5 kaapelit", [["MCMK-4x16", "450"], ["KH-300", "25"]]);
+    await warehouseOrderService.submit(supervisorCtx, submitted);
+    // A draft of the site.
+    await order(sub.id, day(14), "Maadoitukset, luonnos", [["AXMK-4x185", "120"]]);
+  }
+
   // All demo users (also those created through invitations) have filled in the registration form (ADR 0030).
   await db.user.updateMany({ where: { registeredAt: null }, data: { registeredAt: new Date(), privacyAcceptedAt: new Date() } });
   console.log("✔ Seed complete (fictional data).");
-  console.log("  Dev login users: group.admin@example.com (both companies), ceo@skinfra.example.com, pm@skinfra.example.com, lifting@skinfra.example.com, pd@skinfra.example.com, hse@skinfra.example.com, hr@skinfra.example.com (HR admin), client@example.com (client approver), subcontractor@example.com, ceo@purent.example.com …");
+  console.log("  Dev login users: group.admin@example.com (both companies), ceo@skinfra.example.com, pm@skinfra.example.com, lifting@skinfra.example.com, pd@skinfra.example.com, hse@skinfra.example.com, hr@skinfra.example.com (HR admin), client@example.com (client approver), subcontractor@example.com, warehouse@example.com (customer warehouse), ceo@purent.example.com …");
 }
 
 main()

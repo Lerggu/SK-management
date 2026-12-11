@@ -70,10 +70,11 @@ import { rotationService } from "@/modules/workforce/rotation.service";
 import { personalIdService } from "@/modules/workforce/personal-id.service";
 import { teamService } from "@/modules/workforce/team.service";
 import { assistantService } from "@/modules/assistant/service";
+import { warehouseItemService, warehouseOrderService, warehouseService } from "@/modules/warehouse/service";
 import { createMember, createTenant, textFile, uniq, type Tenant } from "../helpers/fixtures";
 
-type Role = "CLIENT" | "CLIENT_APPROVER" | "SUBCONTRACTOR";
-const ROLES: Role[] = ["CLIENT", "CLIENT_APPROVER", "SUBCONTRACTOR"];
+type Role = "CLIENT" | "CLIENT_APPROVER" | "SUBCONTRACTOR" | "CUSTOMER_WAREHOUSE";
+const ROLES: Role[] = ["CLIENT", "CLIENT_APPROVER", "SUBCONTRACTOR", "CUSTOMER_WAREHOUSE"];
 
 interface F {
   t: Tenant;
@@ -117,6 +118,28 @@ interface F {
   aiRecommendation: string;
   ownIncident: Map<Role, string>;
   ownPermit: Map<Role, string>;
+  /** Warehouse orders (ADR 0038): the customer's warehouse sees these by design (no "SECRET"). */
+  warehouse: string;
+  whItem: string;
+}
+
+type WhStage = "DRAFT" | "SUBMITTED" | "APPROVED" | "CONFIRMED" | "SHIPPED";
+/** A fresh warehouse order of the internal owner, taken to the given stage. */
+async function whOrder(stage: WhStage) {
+  const o = f.t.ownerCtx;
+  const { id } = await warehouseOrderService.create(o, { siteId: f.site, warehouseId: f.warehouse, note: "Kaapelit linjalle 2", lines: [{ itemId: f.whItem, quantity: "1" }] });
+  const lineId = (await warehouseOrderService.get(o, id)).lines[0].id;
+  const steps: [WhStage, () => Promise<unknown>][] = [
+    ["SUBMITTED", () => warehouseOrderService.submit(o, id)],
+    ["APPROVED", () => warehouseOrderService.approve(o, id)],
+    ["CONFIRMED", () => warehouseOrderService.confirm(o, id, { deliveryDate: "2026-12-20", lines: [{ lineId, quantity: "1" }] })],
+    ["SHIPPED", () => warehouseOrderService.ship(o, id, { lines: [{ lineId, quantity: "1" }] })],
+  ];
+  for (const [s, run] of steps) {
+    if (["DRAFT", "SUBMITTED", "APPROVED", "CONFIRMED", "SHIPPED"].indexOf(stage) < ["DRAFT", "SUBMITTED", "APPROVED", "CONFIRMED", "SHIPPED"].indexOf(s)) break;
+    await run();
+  }
+  return { id, lineId };
 }
 
 let f: F;
@@ -135,7 +158,15 @@ const ALLOWED_WRITES: Record<string, Role[]> = {
   "permit.close own approved": ["SUBCONTRACTOR"],
   "clientApproval.decide": ["CLIENT_APPROVER"],
   "document.submitExternal": ["SUBCONTRACTOR"],
-  "company.rememberCompany": ["CLIENT", "CLIENT_APPROVER", "SUBCONTRACTOR"],
+  // The customer's warehouse confirms, declines and ships orders and keeps its stock (ADR 0038).
+  "warehouseItem.create": ["CUSTOMER_WAREHOUSE"],
+  "warehouseItem.update": ["CUSTOMER_WAREHOUSE"],
+  "warehouseItem.archive": ["CUSTOMER_WAREHOUSE"],
+  "warehouseItem.recordMovement": ["CUSTOMER_WAREHOUSE"],
+  "warehouseOrder.confirm": ["CUSTOMER_WAREHOUSE"],
+  "warehouseOrder.decline": ["CUSTOMER_WAREHOUSE"],
+  "warehouseOrder.ship": ["CUSTOMER_WAREHOUSE"],
+  "company.rememberCompany": ["CLIENT", "CLIENT_APPROVER", "SUBCONTRACTOR", "CUSTOMER_WAREHOUSE"],
 };
 
 // HR fixtures (ADR 0025): created after the main fixture.
@@ -154,6 +185,40 @@ const CALLS: Record<string, Call> = {
     return deviationService.report(c, req.id, { type: "OTHER", comment: "x" });
   }),
   // Site map (ADR 0034): internal only.
+  // ── Warehouse orders (ADR 0038) ──
+  "warehouse.list": r("warehouse", (c) => warehouseService.list(c)),
+  "warehouse.get": r("warehouse", (c) => warehouseService.get(c, f.warehouse)),
+  "warehouse.create": w("warehouse", (c) => warehouseService.create(c, { projectId: f.project, name: "Oma varasto" })),
+  "warehouse.update": w("warehouse", (c) => warehouseService.update(c, f.warehouse, { name: "Asiakkaan varasto" })),
+  "warehouse.archive": w("warehouse", async (c) => warehouseService.archive(c, (await warehouseService.create(f.t.ownerCtx, { projectId: f.project, name: "Tyhjä varasto" })).id)),
+  "warehouseItem.create": w("warehouseItem", (c) => warehouseItemService.create(c, f.warehouse, { code: uniq("N"), name: "Uusi nimike", unit: "kpl" })),
+  "warehouseItem.update": w("warehouseItem", (c) => warehouseItemService.update(c, f.whItem, { code: "KH-300", name: "Kaapelihylly 300", unit: "kpl" })),
+  "warehouseItem.archive": w("warehouseItem", async (c) => warehouseItemService.archive(c, (await warehouseItemService.create(f.t.ownerCtx, f.warehouse, { code: uniq("E"), name: "Tyhjä", unit: "kpl" })).id)),
+  "warehouseItem.recordMovement": w("warehouseItem", (c) => warehouseItemService.recordMovement(c, f.whItem, { kind: "RECEIPT", quantity: "1" })),
+  "warehouseItem.movements": r("warehouseItem", (c) => warehouseItemService.movements(c, f.whItem)),
+  "warehouseOrder.list": r("warehouseOrder", (c) => warehouseOrderService.list(c, { status: "ALL" })),
+  "warehouseOrder.options": r("warehouseOrder", (c) => warehouseOrderService.options(c)),
+  "warehouseOrder.get": r("warehouseOrder", async (c) => warehouseOrderService.get(c, (await whOrder("SUBMITTED")).id)),
+  "warehouseOrder.get draft": r("warehouseOrder", async (c) => warehouseOrderService.get(c, (await whOrder("DRAFT")).id)),
+  "warehouseOrder.create": w("warehouseOrder", (c) => warehouseOrderService.create(c, { siteId: f.site, warehouseId: f.warehouse, lines: [{ itemId: f.whItem, quantity: "1" }] })),
+  "warehouseOrder.update": w("warehouseOrder", async (c) => warehouseOrderService.update(c, (await whOrder("DRAFT")).id, { siteId: f.site, warehouseId: f.warehouse, lines: [{ itemId: f.whItem, quantity: "5" }] })),
+  "warehouseOrder.submit": w("warehouseOrder", async (c) => warehouseOrderService.submit(c, (await whOrder("DRAFT")).id)),
+  "warehouseOrder.approve": w("warehouseOrder", async (c) => warehouseOrderService.approve(c, (await whOrder("SUBMITTED")).id)),
+  "warehouseOrder.reject": w("warehouseOrder", async (c) => warehouseOrderService.reject(c, (await whOrder("SUBMITTED")).id, { note: "Ei" })),
+  "warehouseOrder.confirm": w("warehouseOrder", async (c) => {
+    const o = await whOrder("APPROVED");
+    return warehouseOrderService.confirm(c, o.id, { deliveryDate: "2026-12-21", lines: [{ lineId: o.lineId, quantity: "1" }] });
+  }),
+  "warehouseOrder.decline": w("warehouseOrder", async (c) => warehouseOrderService.decline(c, (await whOrder("APPROVED")).id, { note: "Loppu" })),
+  "warehouseOrder.ship": w("warehouseOrder", async (c) => {
+    const o = await whOrder("CONFIRMED");
+    return warehouseOrderService.ship(c, o.id, { lines: [{ lineId: o.lineId, quantity: "1" }] });
+  }),
+  "warehouseOrder.receive": w("warehouseOrder", async (c) => {
+    const o = await whOrder("SHIPPED");
+    return warehouseOrderService.receive(c, o.id, { lines: [{ lineId: o.lineId, quantity: "1" }] });
+  }),
+  "warehouseOrder.cancel": w("warehouseOrder", async (c) => warehouseOrderService.cancel(c, (await whOrder("SUBMITTED")).id, { note: "Peru" })),
   "production.siteMap.view": r("siteMap", (c) => siteMapService.view(c, { siteId: f.site })),
   "production.siteMap.createObject": w("siteMap", (c) => siteMapService.createObject(c, f.site, { kind: "GATE", code: uniq("G").slice(0, 10), name: "Ulkoinen portti", x: "0.5", y: "0.5" })),
   "production.siteMap.placeTask": w("siteMap", async (c) => {
@@ -501,7 +566,12 @@ beforeAll(async () => {
     aiRecommendation: (await db.aiRecommendation.findFirstOrThrow({ where: { runId: (await aiProjectControllerService.review(t.ownerCtx, project.id)).id } })).id,
     ownIncident: new Map(),
     ownPermit: new Map(),
+    warehouse: "",
+    whItem: "",
   };
+  f.warehouse = (await warehouseService.create(o, { projectId: project.id, name: "Asiakkaan varasto", ownerName: "Asiakas Oy" })).id;
+  f.whItem = (await warehouseItemService.create(o, f.warehouse, { code: "KH-300", name: "Kaapelihylly 300", unit: "kpl" })).id;
+  await warehouseItemService.recordMovement(o, f.whItem, { kind: "RECEIPT", quantity: "1000" });
   const sm = await createMember(t, "SITE_MANAGER", [{ projectId: project.id }]);
   for (const role of ROLES) {
     const ctx = await createMember(t, role === "CLIENT_APPROVER" ? "CLIENT" : role, [{ projectId: project.id, role }]);
@@ -553,7 +623,7 @@ describe("external boundary: every service is exercised", () => {
   });
 });
 
-describe("external boundary: Client, Client approver and Subcontractor", () => {
+describe("external boundary: Client, Client approver, Subcontractor and Customer warehouse", () => {
   const rows = Object.keys(CALLS).flatMap((name) => ROLES.map((role) => ({ name, role })));
 
   it.each(rows)("$role → $name", async ({ name, role }) => {

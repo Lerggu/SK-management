@@ -68,6 +68,7 @@ import { deviationService } from "@/modules/production/deviation.service";
 import { marketingService } from "@/modules/marketing/service";
 import { billingSettingsService, salesDocumentService } from "@/modules/sales/service";
 import { siteMapService } from "@/modules/production/sitemap.service";
+import { warehouseItemService, warehouseOrderService, warehouseService } from "@/modules/warehouse/service";
 import { setTedFetchForTests } from "@/platform/integrations/ted";
 import { createMember, createTenant, meta, textFile, type Tenant } from "../helpers/fixtures";
 
@@ -155,6 +156,7 @@ interface World {
   mk: { lead: string; contact: string; draft: string; sent: string };
   sales: { draft: string; line: string; order: string; invoice: string };
   map: { map: string; gate: string; crane: string; deviation: string; bObject: string };
+  wh: { warehouse: string; item: string; draft: string; submitted: string; approved: string; confirmed: string; shipped: string; shippedLine: string; confirmedLine: string; approvedLine: string; bSite: string; bWarehouse: string; bItem: string };
   bProject: string;
   bDocument: string;
   bEquipmentType: string;
@@ -381,6 +383,27 @@ beforeAll(async () => {
   await incidentService.triage(b.ownerCtx, bIncident.id, { type: "PROPERTY_DAMAGE", severity: "FIRST_AID" });
   const bClientApprover = await createMember(b, "CLIENT_APPROVER", [{ projectId: bProject.id }]);
 
+  // ── Warehouse orders in company A (ADR 0038) ──
+  const aWh = await warehouseService.create(actx, { projectId: project.id, name: "A secret warehouse" });
+  const aWhItem = await warehouseItemService.create(actx, aWh.id, { code: "A-ITEM", name: "A secret item", unit: "kpl" });
+  await warehouseItemService.recordMovement(actx, aWhItem.id, { kind: "RECEIPT", quantity: "100" });
+  const whOrder = async (until: "DRAFT" | "SUBMITTED" | "APPROVED" | "CONFIRMED" | "SHIPPED") => {
+    const { id } = await warehouseOrderService.create(actx, { siteId: site.id, warehouseId: aWh.id, lines: [{ itemId: aWhItem.id, quantity: "2" }] });
+    const lineId = (await warehouseOrderService.get(actx, id)).lines[0].id;
+    if (until === "DRAFT") return { id, lineId };
+    await warehouseOrderService.submit(actx, id);
+    if (until === "SUBMITTED") return { id, lineId };
+    await warehouseOrderService.approve(actx, id);
+    if (until === "APPROVED") return { id, lineId };
+    await warehouseOrderService.confirm(actx, id, { deliveryDate: "2026-12-20", lines: [{ lineId, quantity: "2" }] });
+    if (until === "CONFIRMED") return { id, lineId };
+    await warehouseOrderService.ship(actx, id, { lines: [{ lineId, quantity: "2" }] });
+    return { id, lineId };
+  };
+  const [whDraft, whSubmitted, whApproved, whConfirmed, whShipped] = [await whOrder("DRAFT"), await whOrder("SUBMITTED"), await whOrder("APPROVED"), await whOrder("CONFIRMED"), await whOrder("SHIPPED")];
+  const bWh = await warehouseService.create(b.ownerCtx, { projectId: bProject.id, name: "B warehouse" });
+  const bWhItem = await warehouseItemService.create(b.ownerCtx, bWh.id, { code: "B-ITEM", name: "B item", unit: "kpl" });
+
   w = {
     a,
     b,
@@ -477,6 +500,21 @@ beforeAll(async () => {
     mk: { lead: mkLead.id, contact: mkContact.id, draft: mkDraft.id, sent: mkSent.id },
     sales: { draft: saDraft.id, line: saLine.id, order: saOrder.id, invoice: saInvoice.id },
     map: { map: aMap.id, gate: aGate.id, crane: aCrane.id, deviation: aObjectDeviation.id, bObject: bObject.id },
+    wh: {
+      warehouse: aWh.id,
+      item: aWhItem.id,
+      draft: whDraft.id,
+      submitted: whSubmitted.id,
+      approved: whApproved.id,
+      confirmed: whConfirmed.id,
+      shipped: whShipped.id,
+      shippedLine: whShipped.lineId,
+      confirmedLine: whConfirmed.lineId,
+      approvedLine: whApproved.lineId,
+      bSite: bSite.id,
+      bWarehouse: bWh.id,
+      bItem: bWhItem.id,
+    },
     bProject: bProject.id,
     bDocument: bDocument.id,
     bEquipmentType: bType.id,
@@ -1542,6 +1580,50 @@ const cases: Record<string, Case> = {
     await expectRejected(siteMapService.placeTask(w.bCtx, w.prod.bRequest, { x: "0.1", y: "0.1", objectId: w.map.gate }));
   },
   "siteMap.unplaceTask": () => expectNotFound(siteMapService.unplaceTask(w.bCtx, w.prod.request)),
+  // ── Warehouse orders (ADR 0038) ──────────────────────────────────
+  "warehouse.list": async () => {
+    const ids = (await warehouseService.list(w.bCtx)).map((x) => x.id);
+    expect(ids).toContain(w.wh.bWarehouse);
+    expect(ids).not.toContain(w.wh.warehouse);
+    expect(await warehouseService.list(w.bCtx, { projectId: w.ids.project })).toEqual([]);
+  },
+  "warehouse.get": () => expectNotFound(warehouseService.get(w.bCtx, w.wh.warehouse)),
+  "warehouse.create": () => expectRejected(warehouseService.create(w.bCtx, { projectId: w.ids.project, name: "Intruder" })),
+  "warehouse.update": () => expectNotFound(warehouseService.update(w.bCtx, w.wh.warehouse, { name: "Hijacked" })),
+  "warehouse.archive": () => expectNotFound(warehouseService.archive(w.bCtx, w.wh.warehouse)),
+  "warehouseItem.create": () => expectNotFound(warehouseItemService.create(w.bCtx, w.wh.warehouse, { code: "X", name: "Intruder", unit: "kpl" })),
+  "warehouseItem.update": () => expectNotFound(warehouseItemService.update(w.bCtx, w.wh.item, { code: "A-ITEM", name: "Hijacked", unit: "kpl" })),
+  "warehouseItem.archive": () => expectNotFound(warehouseItemService.archive(w.bCtx, w.wh.item)),
+  "warehouseItem.recordMovement": async () => {
+    await expectNotFound(warehouseItemService.recordMovement(w.bCtx, w.wh.item, { kind: "ADJUSTMENT", quantity: "-50", note: "Hijacked" }));
+    expect((await db.warehouseItem.findUniqueOrThrow({ where: { id: w.wh.item } })).balance.toString()).toBe("98");
+  },
+  "warehouseItem.movements": () => expectNotFound(warehouseItemService.movements(w.bCtx, w.wh.item)),
+  "warehouseOrder.list": async () => {
+    const ids = (await warehouseOrderService.list(w.bCtx, { status: "ALL" })).map((o) => o.id);
+    for (const id of [w.wh.draft, w.wh.submitted, w.wh.shipped]) expect(ids).not.toContain(id);
+  },
+  "warehouseOrder.options": async () => {
+    const o = await warehouseOrderService.options(w.bCtx);
+    expect(o.sites.map((s) => s.id)).not.toContain(w.ids.site);
+    expect(o.warehouses.map((x) => x.id)).not.toContain(w.wh.warehouse);
+  },
+  "warehouseOrder.get": () => expectNotFound(warehouseOrderService.get(w.bCtx, w.wh.submitted)),
+  "warehouseOrder.create": async () => {
+    // A's site or warehouse or item are never usable from B.
+    await expectRejected(warehouseOrderService.create(w.bCtx, { siteId: w.ids.site, warehouseId: w.wh.warehouse, lines: [{ itemId: w.wh.item, quantity: "1" }] }));
+    await expectRejected(warehouseOrderService.create(w.bCtx, { siteId: w.wh.bSite, warehouseId: w.wh.warehouse, lines: [{ itemId: w.wh.item, quantity: "1" }] }));
+    await expectRejected(warehouseOrderService.create(w.bCtx, { siteId: w.wh.bSite, warehouseId: w.wh.bWarehouse, lines: [{ itemId: w.wh.item, quantity: "1" }] }));
+  },
+  "warehouseOrder.update": () => expectNotFound(warehouseOrderService.update(w.bCtx, w.wh.draft, { siteId: w.wh.bSite, warehouseId: w.wh.bWarehouse, lines: [{ itemId: w.wh.bItem, quantity: "1" }] })),
+  "warehouseOrder.submit": () => expectNotFound(warehouseOrderService.submit(w.bCtx, w.wh.draft)),
+  "warehouseOrder.approve": () => expectNotFound(warehouseOrderService.approve(w.bCtx, w.wh.submitted)),
+  "warehouseOrder.reject": () => expectNotFound(warehouseOrderService.reject(w.bCtx, w.wh.submitted, { note: "Hijacked" })),
+  "warehouseOrder.confirm": () => expectNotFound(warehouseOrderService.confirm(w.bCtx, w.wh.approved, { deliveryDate: "2026-12-20", lines: [{ lineId: w.wh.approvedLine, quantity: "1" }] })),
+  "warehouseOrder.decline": () => expectNotFound(warehouseOrderService.decline(w.bCtx, w.wh.approved, { note: "Hijacked" })),
+  "warehouseOrder.ship": () => expectNotFound(warehouseOrderService.ship(w.bCtx, w.wh.confirmed, { lines: [{ lineId: w.wh.confirmedLine, quantity: "1" }] })),
+  "warehouseOrder.receive": () => expectNotFound(warehouseOrderService.receive(w.bCtx, w.wh.shipped, { lines: [{ lineId: w.wh.shippedLine, quantity: "2" }] })),
+  "warehouseOrder.cancel": () => expectNotFound(warehouseOrderService.cancel(w.bCtx, w.wh.submitted, { note: "Hijacked" })),
   "profile.setLocale": async () => {
     await profileService.setLocale(w.bUser, { locale: "en" });
     expect((await db.user.findUniqueOrThrow({ where: { id: w.a.owner.user.id } })).locale).toBeNull();

@@ -8,7 +8,7 @@ import { AppShell } from "@/ui/shell/app-shell";
 import { ExternalGuard } from "./_components/external-guard";
 import { getLocale, requireCompanyContext, requireUserContext } from "@/app/_lib/context";
 import { requireRegistered } from "@/app/_lib/registration";
-import { mobilePrimary, navGroups } from "@/app/_lib/nav";
+import { externalHome, mobilePrimary, navGroups } from "@/app/_lib/nav";
 import { setLocaleAction, signOutAction } from "@/app/_lib/shell-actions";
 
 export default async function CompanyLayout({ children, params }: { children: React.ReactNode; params: Promise<{ companySlug: string }> }) {
@@ -51,7 +51,7 @@ export default async function CompanyLayout({ children, params }: { children: Re
       setLocaleAction={setLocaleAction}
     >
       {/* External members (Client, Subcontractor) are kept in the portal. */}
-      {ctx.external ? <ExternalGuard portalHref={`/c/${companySlug}/portal`}>{children}</ExternalGuard> : children}
+      {ctx.external ? <ExternalGuard portalHref={externalHome(ctx)}>{children}</ExternalGuard> : children}
       {canUseAssistant(ctx) && !(pathname ?? "").includes("/assistant") && <AssistantButton href={`/c/${companySlug}/assistant`} label={tc("assistant")} />}
     </AppShell>
   );

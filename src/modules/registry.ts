@@ -54,6 +54,7 @@ import { assistantService } from "./assistant/service";
 import { marketingService } from "./marketing/service";
 import { billingSettingsService, salesDocumentService } from "./sales/service";
 import { siteMapService } from "./production/sitemap.service";
+import { warehouseItemService, warehouseOrderService, warehouseService } from "./warehouse/service";
 
 /**
  * Every service object whose methods take a RequestContext/UserContext.
@@ -155,6 +156,10 @@ export const SERVICE_REGISTRY = {
   billingSettings: billingSettingsService,
   // Site map in production control (ADR 0034)
   siteMap: siteMapService,
+  // Warehouse orders from the customer's warehouse (ADR 0038)
+  warehouse: warehouseService,
+  warehouseItem: warehouseItemService,
+  warehouseOrder: warehouseOrderService,
 } as const;
 
 // ── V8: tenant scope for row-level security ──────────────────────────

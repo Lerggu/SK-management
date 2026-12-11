@@ -1,5 +1,6 @@
 import { readClient } from "@/platform/db";
 import { hasPermission, projectIdsWithPermission, type RequestContext } from "@/platform/authz";
+import { orderCode } from "@/modules/warehouse/rules";
 
 const DAY_MS = 86_400_000;
 
@@ -138,13 +139,24 @@ export const dashboardService = {
           }),
       );
     }
+    // Warehouse orders waiting for the logistics manager (ADR 0038).
+    const warehouseScope = scope("warehouse.approve");
+    if (warehouseScope) {
+      jobs.push(
+        db.warehouseOrder
+          .findMany({ where: { companyId, status: "SUBMITTED", ...warehouseScope }, orderBy: { updatedAt: "desc" }, take, select: { id: true, number: true, updatedAt: true, site: { select: { name: true } } } })
+          .then((rows) => {
+            for (const r of rows) out.push({ kind: "warehouse", id: r.id, title: `${orderCode(r.number)} · ${r.site.name}`, path: `warehouse/orders/${r.id}`, at: r.updatedAt });
+          }),
+      );
+    }
     await Promise.all(jobs);
     return out.sort((a, b) => b.at.getTime() - a.at.getTime());
   },
 };
 
 export interface DecisionItem {
-  kind: "quote" | "variation" | "takt" | "lift" | "permit" | "logistics";
+  kind: "quote" | "variation" | "takt" | "lift" | "permit" | "logistics" | "warehouse";
   id: string;
   title: string;
   /** Path below `/c/<slug>/`. */
