@@ -2187,7 +2187,9 @@
     "deviationBody": "Hei,\n\nlogistiikkatehtävästä \"{task}\" on ilmoitettu poikkeama: {type}.\n\nTehtävä: {link}\n\nTämä on SK Managementin automaattinen ilmoitus.",
     "inviteSubject": "{inviter} kutsui sinut: {company} – SK Management",
     "inviteInternalBody": "Hei {name},\n\n{inviter} on kutsunut sinut yrityksen {company} SK Management -järjestelmään.\n\nKirjaudu osoitteessa {link} painamalla \"Kirjaudu Microsoft-tilillä\" ja käytä työsähköpostiasi.\n\nTämä on SK Managementin automaattinen viesti.",
-    "inviteExternalBody": "Hei {name},\n\n{inviter} on kutsunut sinut yrityksen {company} SK Management -järjestelmään.\n\nNäin kirjaudut:\n1. Avaa {link}\n2. Paina \"Lähetä kirjautumislinkki\" (sähköpostiosoitteesi on valmiiksi täytetty).\n3. Avaa sähköpostiisi tuleva linkki. Se on voimassa {minutes} minuuttia ja toimii kerran.\n\nMicrosoft-tiliä tai salasanaa ei tarvita. Kirjautumislinkin voit pyytää samalla tavalla aina uudelleen.\n\nTämä on SK Managementin automaattinen viesti."
+    "inviteExternalBody": "Hei {name},\n\n{inviter} on kutsunut sinut yrityksen {company} SK Management -järjestelmään.\n\nNäin kirjaudut:\n1. Avaa {link}\n2. Paina \"Lähetä kirjautumislinkki\" (sähköpostiosoitteesi on valmiiksi täytetty).\n3. Avaa sähköpostiisi tuleva linkki. Se on voimassa {minutes} minuuttia ja toimii kerran.\n\nMicrosoft-tiliä tai salasanaa ei tarvita. Kirjautumislinkin voit pyytää samalla tavalla aina uudelleen.\n\nTämä on SK Managementin automaattinen viesti.",
+    "warehouseOrderSubject": "Varastotilaus {code}: {status}",
+    "warehouseOrderBody": "Varastotilauksen {code} ({site}, {warehouse}) tila on nyt: {status}.\n\nAvaa tilaus: {link}\n\nTämä on SK Managementin automaattinen ilmoitus."
   },
   "hse": {
     "incidentSeverity": {
@@ -4082,7 +4084,8 @@
     "nothingToShip": "Toimita vähintään yksi nimike.",
     "hasOpenOrders": "Varastolla on avoimia tilauksia.",
     "itemHasStock": "Nimikkeellä on saldoa. Kirjaa saldo nollaan ennen arkistointia.",
-    "itemOnOpenOrder": "Nimike on avoimella tilauksella."
+    "itemOnOpenOrder": "Nimike on avoimella tilauksella.",
+    "createBatches": "Kirjaa saapuneet rivit työmaan materiaalieriksi"
   },
   "subcontractors": {
     "title": "Aliurakoitsijat",

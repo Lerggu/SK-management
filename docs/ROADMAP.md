@@ -67,7 +67,7 @@ Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jä
 - 💡 **Tekoälyajot taustajonoon:** katsaus kestää 10–60 s, ja sivu odottaa sen ajan ([V8](V8_REPORT.md)).
 - 💡 **Hilma-rajapinta:** nyt Hilman ja kantaverkkoyhtiöiden tiedot haetaan verkkohaulla; virallinen rajapinta voidaan lisätä avaimella ([0032](adr/0032-marketing-automation.md)).
 - 💡 **Markkinointivastausten seuranta:** vastaukset menevät myyjien postilaatikkoihin, ja myyjä merkitsee liidin tilan käsin ([0032](adr/0032-marketing-automation.md)).
-- 💡 **Varastotilausten jatko:** toimitus suoraan porttiaikatauluun, vastaanotosta materiaalierät, sähköposti-ilmoitukset varastolle ja työmaalle, osatoimitukset ja vastaanoton valokuvat ([0038](adr/0038-warehouse-orders.md)).
+- 💡 **Varastotilausten jatko:** toimitus suoraan porttiaikatauluun, osatoimitukset ja vastaanoton valokuvat. Sähköposti-ilmoitukset ja vastaanotto materiaalieriksi on tehty 2026-12-11 ([0038](adr/0038-warehouse-orders.md)).
 - 💡 **Tekoälylle REST-rajapinta** (`/api/v1`) ([V8](V8_REPORT.md)).
 
 ## 3. Pelisäännöt

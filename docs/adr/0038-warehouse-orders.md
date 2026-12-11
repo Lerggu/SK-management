@@ -48,9 +48,16 @@ A database guard enforces the same transitions, keeps a closed order unchanged a
 
 ## Consequences
 - The authorization matrix, the external-boundary suite (now with the Customer warehouse role against every service) and the tenant-isolation suite cover the new services; integration tests are in `tests/integration/warehouse.test.ts`, E2E in `tests/e2e/warehouse.spec.ts`.
+- **Addendum 2026-12-11 (follow-ups):**
+  - **E-mail notifications** (`modules/warehouse/notify.ts`): each step e-mails the next party, chosen by capability:
+    - submitted → `warehouse.approve`;
+    - approved or cancelled after approval → `portal.warehouse` (the warehouse);
+    - confirmed, declined, shipped or rejected → the site person who created or submitted the order;
+    - received → the warehouse.
+
+    The person who took the step is not e-mailed, and a mail failure never undoes the step.
+  - **Receipt into material batches:** when acknowledging receipt, a site person with `material.manage` can also record the received lines as material batches on the site. There is one batch per line (code `VT-0001-1` …, status RECEIVED), so the goods continue in the V5 material flow. Batches keep one decimal; the exact quantity stays on the order.
 - **Not linked yet** (later, if wanted):
   - a shipment does not create a gate slot (`deliveries`) automatically;
-  - a receipt does not create material batches (V5);
-  - no e-mail notifications to the warehouse or the site;
   - no partial deliveries: a line is shipped once and received once (a shortage is recorded, a new order covers the rest);
   - no photos on receipt.

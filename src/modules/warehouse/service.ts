@@ -4,6 +4,8 @@ import { writeAudit } from "@/platform/audit";
 import { parseInput } from "@/platform/http/validation";
 import { canAccessProject, projectIdsWithPermission, projectPermissions, type RequestContext } from "@/platform/authz";
 import { WarehouseRepo } from "./repo";
+import { notifyOrderStep } from "./notify";
+import { materialBatchService } from "@/modules/lifting/material.service";
 import { canStep, checkLineQuantities, CLOSED_STATUSES, nextStatus, OPEN_STATUSES, orderCode, shortages, type OrderStatus, type OrderStep } from "./rules";
 import {
   confirmSchema,
@@ -121,7 +123,7 @@ function orderActions(status: OrderStatus, can: WarehouseCaps) {
   };
 }
 
-function viewOrder(order: NonNullable<Awaited<ReturnType<WarehouseRepo["findOrder"]>>>, can: WarehouseCaps) {
+function viewOrder(ctx: RequestContext, order: NonNullable<Awaited<ReturnType<WarehouseRepo["findOrder"]>>>, can: WarehouseCaps) {
   const status = order.status as OrderStatus;
   return {
     id: order.id,
@@ -156,7 +158,7 @@ function viewOrder(order: NonNullable<Awaited<ReturnType<WarehouseRepo["findOrde
       receiptNote: l.receiptNote,
     })),
     shortages: shortages(order.lines),
-    can: orderActions(status, can),
+    can: { ...orderActions(status, can), createBatches: can.order && projectPermissions(ctx, order.projectId).has("material.manage") },
   };
 }
 
@@ -376,7 +378,7 @@ export const warehouseOrderService = {
   async get(ctx: RequestContext, orderId: string) {
     const repo = new WarehouseRepo(readClient(), ctx.company.id);
     const { order, can } = await loadOrder(repo, ctx, orderId, "view");
-    return viewOrder(order, can);
+    return viewOrder(ctx, order, can);
   },
 
   /** A new draft order of a site. */
@@ -434,7 +436,7 @@ export const warehouseOrderService = {
   /** The warehouse confirms what it can deliver and when (the "quote", without prices). */
   async confirm(ctx: RequestContext, orderId: string, input: ConfirmInput) {
     const data = parseInput(confirmSchema, input);
-    return runInTransaction(async (tx) => {
+    const result = await runInTransaction(async (tx) => {
       const repo = new WarehouseRepo(tx, ctx.company.id);
       const { order } = await loadOrder(repo, ctx, orderId, "warehouse");
       const to = requireStep(order.status, "confirm");
@@ -445,6 +447,8 @@ export const warehouseOrderService = {
       await writeAudit(tx, ctx, { action: "warehouse_order.confirm", entityType: "warehouse_order", entityId: order.id, before: { status: order.status }, after: { status: to, deliveryDate: data.deliveryDate, lines: data.lines, note: data.note } });
       return { id: order.id, status: to };
     });
+    await notifyOrderStep(ctx, orderId, "confirm");
+    return result;
   },
 
   /** The warehouse cannot deliver the order at all. */
@@ -456,7 +460,7 @@ export const warehouseOrderService = {
   /** The goods leave the warehouse: shipped quantities are taken out of stock. */
   async ship(ctx: RequestContext, orderId: string, input: ShipInput) {
     const data = parseInput(shipSchema, input);
-    return runInTransaction(async (tx) => {
+    const result = await runInTransaction(async (tx) => {
       const repo = new WarehouseRepo(tx, ctx.company.id);
       const { order } = await loadOrder(repo, ctx, orderId, "warehouse");
       const to = requireStep(order.status, "ship");
@@ -472,12 +476,15 @@ export const warehouseOrderService = {
       await writeAudit(tx, ctx, { action: "warehouse_order.ship", entityType: "warehouse_order", entityId: order.id, before: { status: order.status }, after: { status: to, lines: data.lines, note: data.note } });
       return { id: order.id, status: to };
     });
+    await notifyOrderStep(ctx, orderId, "ship");
+    return result;
   },
 
   /** The site acknowledges what arrived, line by line; a shortage needs a note. */
   async receive(ctx: RequestContext, orderId: string, input: ReceiveInput) {
     const data = parseInput(receiveSchema, input);
-    return runInTransaction(async (tx) => {
+    const batch: { target: { siteId: string; code: string; lines: { position: number; code: string; name: string; unit: string; quantity: string }[] } | null } = { target: null };
+    const result = await runInTransaction(async (tx) => {
       const repo = new WarehouseRepo(tx, ctx.company.id);
       const { order } = await loadOrder(repo, ctx, orderId, "order");
       const to = requireStep(order.status, "receive");
@@ -487,18 +494,39 @@ export const warehouseOrderService = {
         if (line && !errors[l.lineId] && Number(l.quantity) < Number(line.shippedQty ?? 0) && !l.note) errors[l.lineId] = "warehouse.shortageNote";
       }
       lineErrors(errors);
+      if (data.createBatches && !projectPermissions(ctx, order.projectId).has("material.manage")) throw new ForbiddenError("Missing permission material.manage");
       for (const l of data.lines) await repo.updateLine(l.lineId, { receivedQty: l.quantity, receiptNote: l.note });
+      if (data.createBatches) {
+        batch.target = {
+          siteId: order.siteId,
+          code: orderCode(order.number),
+          lines: order.lines.map((x) => ({ position: x.position, code: x.item.code, name: x.item.name, unit: x.item.unit, quantity: data.lines.find((d) => d.lineId === x.id)?.quantity ?? "0" })).filter((x) => Number(x.quantity) > 0),
+        };
+      }
       const now = new Date();
       await repo.updateOrder(order.id, { status: to, receiptNote: data.note, receivedAt: now, receivedById: ctx.user.id, closedAt: now, closedById: ctx.user.id, updatedById: ctx.user.id });
       await writeAudit(tx, ctx, { action: "warehouse_order.receive", entityType: "warehouse_order", entityId: order.id, before: { status: order.status }, after: { status: to, lines: data.lines, note: data.note } });
       return { id: order.id, status: to };
     });
+    await notifyOrderStep(ctx, orderId, "receive");
+    // Received lines become material batches on the site (V5), one per line.
+    let batches = 0;
+    const target = batch.target;
+    if (target) {
+      for (const l of target.lines) {
+        // Batches keep one decimal; the warehouse quantity is exact in the order.
+        const quantity = String(Math.max(0.1, Math.round(Number(l.quantity) * 10) / 10));
+        await materialBatchService.create(ctx, { siteId: target.siteId, code: `${target.code}-${l.position}`, material: `${l.code} ${l.name}`, quantity, unit: l.unit, notes: target.code });
+        batches += 1;
+      }
+    }
+    return { ...result, batches };
   },
 
   /** Cancels an order before the goods leave the warehouse. */
   async cancel(ctx: RequestContext, orderId: string, input: ReasonInput) {
     const { note } = parseInput(reasonSchema, input);
-    return runInTransaction(async (tx) => {
+    const result = await runInTransaction(async (tx) => {
       const repo = new WarehouseRepo(tx, ctx.company.id);
       const { order, can } = await loadOrder(repo, ctx, orderId, "view");
       const to = requireStep(order.status, "cancel");
@@ -508,6 +536,8 @@ export const warehouseOrderService = {
       await writeAudit(tx, ctx, { action: "warehouse_order.cancel", entityType: "warehouse_order", entityId: order.id, before: { status: order.status }, after: { status: to, note } });
       return { id: order.id, status: to };
     });
+    await notifyOrderStep(ctx, orderId, "cancel");
+    return result;
   },
 };
 
@@ -524,7 +554,7 @@ async function step(
   audit: Record<string, unknown>,
   fields: (order: NonNullable<Awaited<ReturnType<WarehouseRepo["findOrder"]>>>, now: Date) => Prisma.WarehouseOrderUncheckedUpdateInput,
 ) {
-  return runInTransaction(async (tx) => {
+  const result = await runInTransaction(async (tx) => {
     const repo = new WarehouseRepo(tx, ctx.company.id);
     const { order } = await loadOrder(repo, ctx, orderId, cap);
     const to = requireStep(order.status, name);
@@ -532,5 +562,7 @@ async function step(
     await writeAudit(tx, ctx, { action: `warehouse_order.${name}`, entityType: "warehouse_order", entityId: order.id, before: { status: order.status }, after: { status: to, ...audit } });
     return { id: order.id, status: to };
   });
+  await notifyOrderStep(ctx, orderId, name);
+  return result;
 }
 

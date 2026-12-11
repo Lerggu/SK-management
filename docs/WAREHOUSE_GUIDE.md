@@ -9,6 +9,8 @@ Varastotilauksilla työmaa tilaa nimikkeitä asiakkaan varastosta. Järjestelmä
 4. **Varasto toimittaa**: *Merkitse toimitetuksi*. Toimitetut määrät vähennetään varaston saldosta. Jos saldo ei riitä, järjestelmä ei hyväksy toimitusta.
 5. **Työmaa kuittaa vastaanoton**: kirjaa saapuneet määrät. Jos jotain puuttuu tai on vaurioitunut, kirjoita rivin huomautus. Vajaus näkyy tilauksessa.
 
+Jokaisesta vaiheesta lähtee sähköposti seuraavalle osapuolelle (logistiikkapäällikölle, varastolle tai tilaajalle). Vastaanoton yhteydessä saapuneet rivit voi kirjata myös työmaan materiaalieriksi, jolloin niitä voi seurata *Materiaalit*-sivulla.
+
 Tilauksen voi perua ennen toimitusta: työmaa itse niin kauan kuin tilaus odottaa hyväksyntää, logistiikkapäällikkö siihen asti, kun tavara lähtee varastosta.
 
 ## Varaston henkilöt

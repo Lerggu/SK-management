@@ -5,7 +5,7 @@ import { Pencil } from "lucide-react";
 import { warehouseOrderService } from "@/modules/warehouse/service";
 import { todayInDisplayZone } from "@/platform/i18n/config";
 import { Button } from "@/ui/components/button";
-import { ActionButton, ActionForm, SubmitButton, TextareaField, TextField } from "@/ui/components/form";
+import { ActionButton, ActionForm, CheckboxField, SubmitButton, TextareaField, TextField } from "@/ui/components/form";
 import { DetailList, PageHeader, Section } from "@/ui/components/page";
 import { StatusBadge } from "@/ui/components/status-badge";
 import { fmtDate, fmtDateTime, isoDate } from "@/ui/format";
@@ -158,6 +158,7 @@ export default async function WarehouseOrderPage({ params }: { params: Promise<{
                 </div>
               ))}
               <TextareaField name="note" label={t("receiptNote")} rows={2} />
+              {o.can.createBatches && <CheckboxField name="createBatches" label={t("createBatches")} defaultChecked />}
               <SubmitButton>{t("receive")}</SubmitButton>
             </ActionForm>
           </Section>

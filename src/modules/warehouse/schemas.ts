@@ -84,6 +84,8 @@ export type ShipInput = z.input<typeof shipSchema>;
 
 export const receiveSchema = z.object({
   note: optionalText(1000),
+  /** Also record the received lines as material batches on the site (V5 material flow). */
+  createBatches: z.preprocess((v) => v === true || v === "on" || v === "true", z.boolean()).default(false),
   lines: z.array(lineQuantity.extend({ note: optionalText(500) })).min(1).max(100),
 });
 export type ReceiveInput = z.input<typeof receiveSchema>;

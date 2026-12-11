@@ -5,6 +5,7 @@
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/platform/db";
+import { MemoryMailer, setMailerForTests } from "@/platform/mail";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/platform/errors";
 import type { RequestContext } from "@/platform/authz";
 import { projectService, siteService } from "@/modules/projects/service";
@@ -181,5 +182,49 @@ describe("order life cycle", () => {
   it("a warehouse with open orders or an item with stock cannot be archived", async () => {
     await expect(warehouseService.archive(logistics, warehouseId)).rejects.toMatchObject({ fieldErrors: { _form: ["warehouse.hasOpenOrders"] } });
     await expect(warehouseItemService.archive(store, cable)).rejects.toMatchObject({ fieldErrors: { _form: ["warehouse.itemHasStock"] } });
+  });
+});
+
+describe("notifications", () => {
+  it("each step e-mails the next party: logistics manager, warehouse, site", async () => {
+    const mail = new MemoryMailer();
+    setMailerForTests(mail);
+    try {
+      const to = (c: RequestContext) => mail.sent.filter((m) => m.to === c.user.email);
+      const { id, code } = await warehouseOrderService.create(supervisor, { siteId, warehouseId, lines: [{ itemId: tray, quantity: "1" }] });
+      expect(mail.sent).toHaveLength(0); // a draft is the site's own
+      await warehouseOrderService.submit(supervisor, id);
+      expect(to(logistics).map((m) => m.subject)).toEqual([`Varastotilaus ${code}: Odottaa hyväksyntää`]);
+      await warehouseOrderService.approve(logistics, id);
+      expect(to(store).at(-1)?.text).toContain(`/warehouse/orders/${id}`);
+      const [line] = (await warehouseOrderService.get(store, id)).lines;
+      await warehouseOrderService.confirm(store, id, { deliveryDate: "2026-12-30", lines: [{ lineId: line.id, quantity: "1" }] });
+      await warehouseOrderService.ship(store, id, { lines: [{ lineId: line.id, quantity: "1" }] });
+      expect(to(supervisor).map((m) => m.subject)).toEqual([`Varastotilaus ${code}: Varasto vahvistanut`, `Varastotilaus ${code}: Toimitettu, odottaa kuittausta`]);
+      // Nobody is told about their own step, and the employee without warehouse access hears nothing.
+      expect(to(store).some((m) => m.subject.includes("Varasto vahvistanut"))).toBe(false);
+      expect(to(employee)).toHaveLength(0);
+    } finally {
+      setMailerForTests(undefined);
+    }
+  });
+});
+
+describe("receipt into material batches", () => {
+  it("received lines become material batches on the site when asked; the warehouse cannot ask", async () => {
+    const { id, code } = await warehouseOrderService.create(supervisor, { siteId, warehouseId, lines: [{ itemId: tray, quantity: "3" }, { itemId: cable, quantity: "12.25" }] });
+    await warehouseOrderService.submit(supervisor, id);
+    await warehouseOrderService.approve(logistics, id);
+    const lines = (await warehouseOrderService.get(store, id)).lines;
+    await warehouseOrderService.confirm(store, id, { deliveryDate: "2026-12-30", lines: lines.map((l) => ({ lineId: l.id, quantity: l.requestedQty })) });
+    await warehouseOrderService.ship(store, id, { lines: lines.map((l) => ({ lineId: l.id, quantity: l.requestedQty })) });
+    expect((await warehouseOrderService.get(supervisor, id)).can.createBatches).toBe(true);
+    const r = await warehouseOrderService.receive(supervisor, id, { createBatches: "on", lines: lines.map((l) => ({ lineId: l.id, quantity: l.requestedQty })) });
+    expect(r.batches).toBe(2);
+    const batches = await db.materialBatch.findMany({ where: { companyId: t.companyId, notes: code }, orderBy: { code: "asc" } });
+    expect(batches.map((b) => [b.code, b.material, b.quantity.toString(), b.unit, b.status])).toEqual([
+      [`${code}-1`, "KH-300 Kaapelihylly 300", "3", "kpl", "RECEIVED"],
+      [`${code}-2`, "MCMK-4x16 Kaapeli MCMK 4x16", "12.3", "m", "RECEIVED"],
+    ]);
   });
 });

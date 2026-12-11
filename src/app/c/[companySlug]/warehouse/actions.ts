@@ -90,7 +90,7 @@ export async function shipOrderAction(slug: string, orderId: string, _: ActionSt
 
 export async function receiveOrderAction(slug: string, orderId: string, _: ActionState | null, formData: FormData): Promise<ActionState> {
   const ctx = await requireCompanyContext(slug);
-  const r = await runAction(formData, () => warehouseOrderService.receive(ctx, orderId, { note: str(formData, "note"), lines: lineInput(formData) }).then(() => undefined));
+  const r = await runAction(formData, () => warehouseOrderService.receive(ctx, orderId, { note: str(formData, "note"), createBatches: str(formData, "createBatches"), lines: lineInput(formData) }).then(() => undefined));
   refresh(slug);
   return r;
 }

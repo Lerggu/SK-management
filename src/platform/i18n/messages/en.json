@@ -2187,7 +2187,9 @@
     "deviationBody": "Hello,\n\na deviation was reported for the logistics task \"{task}\": {type}.\n\nTask: {link}\n\nThis is an automatic notification from SK Management.",
     "inviteSubject": "{inviter} invited you: {company} – SK Management",
     "inviteInternalBody": "Hello {name},\n\n{inviter} has invited you to {company} in SK Management.\n\nSign in at {link} with \"Sign in with Microsoft\" using your work e-mail.\n\nThis is an automatic message from SK Management.",
-    "inviteExternalBody": "Hello {name},\n\n{inviter} has invited you to {company} in SK Management.\n\nHow to sign in:\n1. Open {link}\n2. Press \"Send sign-in link\" (your e-mail address is already filled in).\n3. Open the link sent to your e-mail. It is valid for {minutes} minutes and works once.\n\nNo Microsoft account or password is needed. You can request a new sign-in link the same way at any time.\n\nThis is an automatic message from SK Management."
+    "inviteExternalBody": "Hello {name},\n\n{inviter} has invited you to {company} in SK Management.\n\nHow to sign in:\n1. Open {link}\n2. Press \"Send sign-in link\" (your e-mail address is already filled in).\n3. Open the link sent to your e-mail. It is valid for {minutes} minutes and works once.\n\nNo Microsoft account or password is needed. You can request a new sign-in link the same way at any time.\n\nThis is an automatic message from SK Management.",
+    "warehouseOrderSubject": "Warehouse order {code}: {status}",
+    "warehouseOrderBody": "Warehouse order {code} ({site}, {warehouse}) is now: {status}.\n\nOpen the order: {link}\n\nThis is an automatic notification from SK Management."
   },
   "hse": {
     "incidentSeverity": {
@@ -4082,7 +4084,8 @@
     "nothingToShip": "Ship at least one item.",
     "hasOpenOrders": "The warehouse has open orders.",
     "itemHasStock": "The item has stock. Record the stock to zero before archiving.",
-    "itemOnOpenOrder": "The item is on an open order."
+    "itemOnOpenOrder": "The item is on an open order.",
+    "createBatches": "Record the received lines as material batches on the site"
   },
   "subcontractors": {
     "title": "Subcontractors",
