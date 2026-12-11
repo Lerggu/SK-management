@@ -50,6 +50,7 @@ import { assessmentService, authorizationService, clothingService, companyItemSe
 import { addCalendarMonths } from "@/modules/hr/rules";
 import { staffingService, taskTypeService } from "@/modules/production/service";
 import { warehouseItemService, warehouseOrderService, warehouseService } from "@/modules/warehouse/service";
+import { subcontractorService, subcontractorTaskService } from "@/modules/subcontractors/service";
 
 
 const meta: RequestMeta = { requestId: "seed", ip: null, userAgent: "seed" };
@@ -614,6 +615,15 @@ async function main() {
   // ── V7: HSE (SK Infra Demo, Nordic Data Center Demo) ─────────────
   const hseCtx = await ctxFor("hse@skinfra.example.com", "sk-infra-demo");
   const subCtx = await ctxFor("subcontractor@example.com", "sk-infra-demo");
+  // ── Subcontractor task list (ADR 0039): testing and commissioning by the subcontractor ──
+  {
+    const aliurakka = await subcontractorService.create(pmCtx, { name: "Aliurakka Demo Oy", businessId: "0000000-0", notes: "Testaus ja käyttöönotto" });
+    await subcontractorService.create(pmCtx, { name: "Teline Demo Oy", notes: "Telineet" });
+    await subcontractorService.linkMember(skCeo, subCtx.membershipId, { subcontractorId: aliurakka.id });
+    for (const area of ["A1", "A2", "A3", "A4", "A5", "A6"]) await subcontractorService.assignActivity(pmCtx, byKey("TS", area).id, { subcontractorId: aliurakka.id });
+    await subcontractorTaskService.reportDone(subCtx, byKey("TS", "A1").id, { note: "Mittauspöytäkirjat toimitettu" });
+    await subcontractorTaskService.accept(subCtx, byKey("TS", "A2").id);
+  }
   const at = (days: number, hm: string) => `${inDays(days)}T${hm}`;
   await hseObservationService.create(employeeCtx, { projectId: ndc.id, siteId: hallA.id, kind: "SAFETY_OBSERVATION", category: "HOUSEKEEPING", severity: "MEDIUM", title: "Kaapelikelojen välissä kulkuväylä tukossa", location: "Data Hall A, 1. krs", occurredAt: at(-3, "09:20") });
   const nearMiss = await hseObservationService.create(subCtx, { projectId: ndc.id, siteId: hallA.id, kind: "NEAR_MISS", category: "LIFTING", severity: "HIGH", title: "Hyllynippu heilahti noston aikana", description: "Taglinea ei käytetty, kukaan ei ollut nostoalueella.", occurredAt: at(-2, "13:05"), liftPlanId: trayLift.id });

@@ -896,7 +896,14 @@
       "warehouse_order_decline": "Varasto ei voi toimittaa tilausta",
       "warehouse_order_ship": "Varastotilaus toimitettu",
       "warehouse_order_receive": "Varastotilaus vastaanotettu",
-      "warehouse_order_cancel": "Varastotilaus peruttu"
+      "warehouse_order_cancel": "Varastotilaus peruttu",
+      "subcontractor_create": "Aliurakoitsija lisätty",
+      "subcontractor_update": "Aliurakoitsijaa muokattu",
+      "subcontractor_archive": "Aliurakoitsija arkistoitu",
+      "subcontractor_link_member": "Käyttäjä liitetty aliurakoitsijaan",
+      "takt_activity_subcontractor": "Tehtävän aliurakoitsija vaihdettu",
+      "takt_activity_sub_accept": "Aliurakoitsija kuittasi tehtävän",
+      "takt_activity_sub_done": "Aliurakoitsija ilmoitti tehtävän valmiiksi"
     }
   },
   "errors": {
@@ -1474,7 +1481,8 @@
     "viewStructure": "Näytä tahtirakenne",
     "proposedBy": "Ehdottaja: {name}",
     "ownProposal": "Tämä on oma ehdotuksesi. Hyvä käytäntö on, että baselinen hyväksyy joku muu, esimerkiksi projektijohtaja.",
-    "approveOwnConfirm": "Hyväksytkö oman ehdotuksesi baselineksi? Hyväksyntä kirjataan nimelläsi lokiin."
+    "approveOwnConfirm": "Hyväksytkö oman ehdotuksesi baselineksi? Hyväksyntä kirjataan nimelläsi lokiin.",
+    "subcontractors": "Aliurakoitsijat"
   },
   "logistics": {
     "title": "Logistiikka",
@@ -4075,5 +4083,41 @@
     "hasOpenOrders": "Varastolla on avoimia tilauksia.",
     "itemHasStock": "Nimikkeellä on saldoa. Kirjaa saldo nollaan ennen arkistointia.",
     "itemOnOpenOrder": "Nimike on avoimella tilauksella."
+  },
+  "subcontractors": {
+    "title": "Aliurakoitsijat",
+    "intro": "Aliurakoitsijarekisteri. Liitä aliurakoitsijan käyttäjät yritykseensä ja valitse tahtitehtäville tekijä; aliurakoitsija näkee portaalissa omat tehtävänsä, kuittaa ne vastaanotetuiksi ja ilmoittaa valmiiksi.",
+    "back": "Tahtiaikataulu",
+    "register": "Rekisteri",
+    "empty": "Aliurakoitsijoita ei ole vielä lisätty.",
+    "new": "Uusi aliurakoitsija",
+    "name": "Nimi",
+    "businessId": "Y-tunnus",
+    "notes": "Muistiinpanot",
+    "create": "Lisää aliurakoitsija",
+    "save": "Tallenna",
+    "edit": "Muokkaa",
+    "archive": "Arkistoi",
+    "archiveConfirm": "Arkistoidaanko aliurakoitsija? Käyttäjien liitokset poistetaan.",
+    "activityCount": "{count, plural, =0 {ei tehtäviä} one {# tehtävä} other {# tehtävää}}",
+    "noMembers": "Ei liitettyjä käyttäjiä",
+    "users": "Aliurakoitsijoiden käyttäjät",
+    "usersHint": "Valitse, mitä aliurakoitsijaa kukin Aliurakoitsija-roolin käyttäjä edustaa. Käyttäjä näkee portaalissa vain tämän aliurakoitsijan tehtävät.",
+    "noUsers": "Aliurakoitsija-roolin käyttäjiä ei ole. Kutsu käyttäjä ensin asetuksista.",
+    "represents": "Edustaa",
+    "none": "Ei valittu",
+    "noSubcontractor": "Ei aliurakoitsijaa – oma työ.",
+    "assign": "Tekijä (aliurakoitsija)",
+    "notAccepted": "Aliurakoitsija ei ole vielä kuitannut tehtävää.",
+    "acceptedAt": "Kuitattu vastaanotetuksi {at}",
+    "reportedDoneAt": "Ilmoitettu valmiiksi {at}",
+    "myTasks": "Omat tehtävät",
+    "noTasks": "Teille ei ole vielä merkitty tehtäviä tässä projektissa.",
+    "accept": "Kuittaa vastaanotetuksi",
+    "reportDone": "Ilmoita valmiiksi",
+    "doneNote": "Huomio (valinnainen)",
+    "hasOpenActivities": "Aliurakoitsijalla on keskeneräisiä tehtäviä.",
+    "notSubcontractorMember": "Vain Aliurakoitsija-roolin käyttäjän voi liittää aliurakoitsijaan.",
+    "alreadyReported": "Tehtävä on jo ilmoitettu valmiiksi."
   }
 }

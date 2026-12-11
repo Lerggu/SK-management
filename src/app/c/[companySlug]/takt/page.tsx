@@ -3,6 +3,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { taktPlanService } from "@/modules/takt/plan.service";
 import { taktStructureService } from "@/modules/takt/structure.service";
+import { Button } from "@/ui/components/button";
 import { EmptyState, PageHeader, RowLink, RowList, Section } from "@/ui/components/page";
 import { StatusBadge } from "@/ui/components/status-badge";
 import { fmtDate } from "@/ui/format";
@@ -20,7 +21,16 @@ export default async function TaktPage({ params }: { params: Promise<{ companySl
   const base = `/c/${companySlug}/takt`;
   return (
     <>
-      <PageHeader title={t("title")} />
+      <PageHeader
+        title={t("title")}
+        actions={
+          <Button asChild variant="outline">
+            <Link href={`${base}/subcontractors`} data-testid="open-subcontractors">
+              {t("subcontractors")}
+            </Link>
+          </Button>
+        }
+      />
       <ProductionTabs ctx={ctx} active="takt" />
       <Section title={t("projectsTitle")}>
         <ol className="mb-4 grid gap-2 text-sm sm:grid-cols-3" data-testid="takt-steps">

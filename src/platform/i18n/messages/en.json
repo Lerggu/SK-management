@@ -896,7 +896,14 @@
       "warehouse_order_decline": "Warehouse cannot deliver the order",
       "warehouse_order_ship": "Warehouse order shipped",
       "warehouse_order_receive": "Warehouse order received",
-      "warehouse_order_cancel": "Warehouse order cancelled"
+      "warehouse_order_cancel": "Warehouse order cancelled",
+      "subcontractor_create": "Subcontractor added",
+      "subcontractor_update": "Subcontractor edited",
+      "subcontractor_archive": "Subcontractor archived",
+      "subcontractor_link_member": "User linked to a subcontractor",
+      "takt_activity_subcontractor": "Activity's subcontractor changed",
+      "takt_activity_sub_accept": "Subcontractor accepted the activity",
+      "takt_activity_sub_done": "Subcontractor reported the activity done"
     }
   },
   "errors": {
@@ -1474,7 +1481,8 @@
     "viewStructure": "View takt structure",
     "proposedBy": "Proposed by {name}",
     "ownProposal": "This is your own proposal. Good practice is that someone else, such as the project director, approves the baseline.",
-    "approveOwnConfirm": "Approve your own proposal as the baseline? The approval is logged under your name."
+    "approveOwnConfirm": "Approve your own proposal as the baseline? The approval is logged under your name.",
+    "subcontractors": "Subcontractors"
   },
   "logistics": {
     "title": "Logistics",
@@ -4075,5 +4083,41 @@
     "hasOpenOrders": "The warehouse has open orders.",
     "itemHasStock": "The item has stock. Record the stock to zero before archiving.",
     "itemOnOpenOrder": "The item is on an open order."
+  },
+  "subcontractors": {
+    "title": "Subcontractors",
+    "intro": "The subcontractor register. Link subcontractors' users to their company and choose who does each takt activity; in the portal the subcontractor sees its own activities, accepts them and reports them done.",
+    "back": "Takt schedule",
+    "register": "Register",
+    "empty": "No subcontractors yet.",
+    "new": "New subcontractor",
+    "name": "Name",
+    "businessId": "Business ID",
+    "notes": "Notes",
+    "create": "Add subcontractor",
+    "save": "Save",
+    "edit": "Edit",
+    "archive": "Archive",
+    "archiveConfirm": "Archive the subcontractor? Its users are unlinked.",
+    "activityCount": "{count, plural, =0 {no activities} one {# activity} other {# activities}}",
+    "noMembers": "No linked users",
+    "users": "Subcontractors' users",
+    "usersHint": "Choose which subcontractor each user with the Subcontractor role represents. In the portal the user sees only that subcontractor's activities.",
+    "noUsers": "No users with the Subcontractor role. Invite one in the settings first.",
+    "represents": "Represents",
+    "none": "Not chosen",
+    "noSubcontractor": "No subcontractor – own work.",
+    "assign": "Done by (subcontractor)",
+    "notAccepted": "The subcontractor has not accepted the activity yet.",
+    "acceptedAt": "Accepted {at}",
+    "reportedDoneAt": "Reported done {at}",
+    "myTasks": "My activities",
+    "noTasks": "No activities have been assigned to you in this project yet.",
+    "accept": "Accept",
+    "reportDone": "Report done",
+    "doneNote": "Note (optional)",
+    "hasOpenActivities": "The subcontractor has unfinished activities.",
+    "notSubcontractorMember": "Only a user with the Subcontractor role can be linked to a subcontractor.",
+    "alreadyReported": "The activity has already been reported done."
   }
 }

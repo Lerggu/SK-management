@@ -228,6 +228,7 @@ model Company {
   warehouseMovements     WarehouseMovement[]
   warehouseOrders        WarehouseOrder[]
   warehouseOrderLines    WarehouseOrderLine[]
+  subcontractors         Subcontractor[]
 
   @@index([organizationId])
   @@map("companies")
@@ -347,20 +348,23 @@ model OrganizationMembership {
 }
 
 model CompanyMembership {
-  id          String           @id @default(uuid(7)) @db.Uuid
-  companyId   String           @map("company_id") @db.Uuid
-  userId      String           @map("user_id") @db.Uuid
-  status      MembershipStatus @default(INVITED)
-  invitedAt   DateTime?        @map("invited_at") @db.Timestamptz(6)
-  invitedById String?          @map("invited_by") @db.Uuid
-  acceptedAt  DateTime?        @map("accepted_at") @db.Timestamptz(6)
-  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdById String?          @map("created_by") @db.Uuid
-  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-  updatedById String?          @map("updated_by") @db.Uuid
+  id              String           @id @default(uuid(7)) @db.Uuid
+  companyId       String           @map("company_id") @db.Uuid
+  userId          String           @map("user_id") @db.Uuid
+  status          MembershipStatus @default(INVITED)
+  invitedAt       DateTime?        @map("invited_at") @db.Timestamptz(6)
+  invitedById     String?          @map("invited_by") @db.Uuid
+  acceptedAt      DateTime?        @map("accepted_at") @db.Timestamptz(6)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById     String?          @map("created_by") @db.Uuid
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedById     String?          @map("updated_by") @db.Uuid
+  /// The subcontractor an external member represents (ADR 0039).
+  subcontractorId String?          @map("subcontractor_id") @db.Uuid
 
   company            Company                @relation(fields: [companyId], references: [id], onDelete: Restrict)
   user               User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  subcontractor      Subcontractor?         @relation(fields: [companyId, subcontractorId], references: [companyId, id], onDelete: Restrict)
   roles              MembershipRole[]
   projectMemberships ProjectMembership[]
   hseActions         HseAction[]
@@ -1332,36 +1336,44 @@ enum ActivityExecution {
 /// Work package × takt area within a plan. Requirements (crew, equipment)
 /// default from the work package. Actuals and progress are not versioned.
 model TaktActivity {
-  id              String            @id @default(uuid(7)) @db.Uuid
-  companyId       String            @map("company_id") @db.Uuid
-  projectId       String            @map("project_id") @db.Uuid
-  siteId          String            @map("site_id") @db.Uuid
-  planId          String            @map("plan_id") @db.Uuid
-  taktAreaId      String            @map("takt_area_id") @db.Uuid
-  workPackageId   String            @map("work_package_id") @db.Uuid
-  name            String
-  crewTrade       String?           @map("crew_trade")
-  crewSize        Int               @default(0) @map("crew_size")
-  equipmentTypeId String?           @map("equipment_type_id") @db.Uuid
-  equipmentCount  Int               @default(0) @map("equipment_count")
-  execution       ActivityExecution @default(NOT_STARTED)
-  progressPct     Int               @default(0) @map("progress_pct")
-  actualStart     DateTime?         @map("actual_start") @db.Date
-  actualEnd       DateTime?         @map("actual_end") @db.Date
-  blocked         Boolean           @default(false)
-  delayReason     String?           @map("delay_reason")
-  recoveryAction  String?           @map("recovery_action")
-  externalRef     String?           @map("external_ref")
-  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdById     String?           @map("created_by") @db.Uuid
-  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
-  updatedById     String?           @map("updated_by") @db.Uuid
-  archivedAt      DateTime?         @map("archived_at") @db.Timestamptz(6)
+  id                  String            @id @default(uuid(7)) @db.Uuid
+  companyId           String            @map("company_id") @db.Uuid
+  projectId           String            @map("project_id") @db.Uuid
+  siteId              String            @map("site_id") @db.Uuid
+  planId              String            @map("plan_id") @db.Uuid
+  taktAreaId          String            @map("takt_area_id") @db.Uuid
+  workPackageId       String            @map("work_package_id") @db.Uuid
+  name                String
+  crewTrade           String?           @map("crew_trade")
+  crewSize            Int               @default(0) @map("crew_size")
+  equipmentTypeId     String?           @map("equipment_type_id") @db.Uuid
+  equipmentCount      Int               @default(0) @map("equipment_count")
+  execution           ActivityExecution @default(NOT_STARTED)
+  progressPct         Int               @default(0) @map("progress_pct")
+  actualStart         DateTime?         @map("actual_start") @db.Date
+  actualEnd           DateTime?         @map("actual_end") @db.Date
+  blocked             Boolean           @default(false)
+  delayReason         String?           @map("delay_reason")
+  recoveryAction      String?           @map("recovery_action")
+  externalRef         String?           @map("external_ref")
+  /// Subcontractor task list (ADR 0039): who does the work, and their acknowledgements.
+  subcontractorId     String?           @map("subcontractor_id") @db.Uuid
+  subAcceptedAt       DateTime?         @map("sub_accepted_at") @db.Timestamptz(6)
+  subAcceptedById     String?           @map("sub_accepted_by") @db.Uuid
+  subDoneReportedAt   DateTime?         @map("sub_done_reported_at") @db.Timestamptz(6)
+  subDoneReportedById String?           @map("sub_done_reported_by") @db.Uuid
+  subDoneNote         String?           @map("sub_done_note")
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById         String?           @map("created_by") @db.Uuid
+  updatedAt           DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedById         String?           @map("updated_by") @db.Uuid
+  archivedAt          DateTime?         @map("archived_at") @db.Timestamptz(6)
 
   plan              TaktPlan              @relation(fields: [companyId, projectId, siteId, planId], references: [companyId, projectId, siteId, id], onDelete: Restrict)
   taktArea          TaktArea              @relation(fields: [companyId, siteId, taktAreaId], references: [companyId, siteId, id], onDelete: Restrict)
   workPackage       WorkPackage           @relation(fields: [companyId, projectId, workPackageId], references: [companyId, projectId, id], onDelete: Restrict)
   equipmentType     EquipmentType?        @relation(fields: [companyId, equipmentTypeId], references: [companyId, id], onDelete: Restrict)
+  subcontractor     Subcontractor?        @relation(fields: [companyId, subcontractorId], references: [companyId, id], onDelete: Restrict)
   assignments       TaktAssignment[]
   predecessors      ActivityDependency[]  @relation("DependencySuccessor")
   successors        ActivityDependency[]  @relation("DependencyPredecessor")
@@ -4624,4 +4636,28 @@ model WarehouseOrderLine {
   @@unique([orderId, itemId])
   @@index([companyId, orderId])
   @@map("warehouse_order_lines")
+}
+
+/// A subcontractor company in the company's register (ADR 0039). External
+/// members are linked to the subcontractor they represent; takt activities
+/// name the subcontractor that does the work.
+model Subcontractor {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  name        String
+  businessId  String?   @map("business_id")
+  notes       String?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedById String?   @map("updated_by") @db.Uuid
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(6)
+
+  company    Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  members    CompanyMembership[]
+  activities TaktActivity[]
+
+  @@unique([companyId, id])
+  @@index([companyId, archivedAt])
+  @@map("subcontractors")
 }

@@ -71,6 +71,8 @@ import { personalIdService } from "@/modules/workforce/personal-id.service";
 import { teamService } from "@/modules/workforce/team.service";
 import { assistantService } from "@/modules/assistant/service";
 import { warehouseItemService, warehouseOrderService, warehouseService } from "@/modules/warehouse/service";
+import { subcontractorService, subcontractorTaskService } from "@/modules/subcontractors/service";
+import { taktStructureService as structure } from "@/modules/takt/structure.service";
 import { createMember, createTenant, textFile, uniq, type Tenant } from "../helpers/fixtures";
 
 type Role = "CLIENT" | "CLIENT_APPROVER" | "SUBCONTRACTOR" | "CUSTOMER_WAREHOUSE";
@@ -123,6 +125,17 @@ interface F {
   whItem: string;
 }
 
+/** Subcontractor task list (ADR 0039): neutral names, the subcontractor sees its own tasks by design. */
+const subFx = { subcontractor: "", building: "", workPackage: "" };
+/** A fresh activity of the portal plan, assigned to the Subcontractor member's subcontractor. */
+async function subActivity() {
+  const o = f.t.ownerCtx;
+  const area = await structure.createArea(o, { buildingId: subFx.building, code: uniq("K").slice(0, 8), name: "Kaapelialue" });
+  const a = await taktActivityService.create(o, f.plan, { workPackageId: subFx.workPackage, taktAreaId: area.id });
+  await subcontractorService.assignActivity(o, a.id, { subcontractorId: subFx.subcontractor });
+  return a.id;
+}
+
 type WhStage = "DRAFT" | "SUBMITTED" | "APPROVED" | "CONFIRMED" | "SHIPPED";
 /** A fresh warehouse order of the internal owner, taken to the given stage. */
 async function whOrder(stage: WhStage) {
@@ -158,6 +171,9 @@ const ALLOWED_WRITES: Record<string, Role[]> = {
   "permit.close own approved": ["SUBCONTRACTOR"],
   "clientApproval.decide": ["CLIENT_APPROVER"],
   "document.submitExternal": ["SUBCONTRACTOR"],
+  // The subcontractor acknowledges its own takt activities (ADR 0039).
+  "subcontractorTask.accept": ["SUBCONTRACTOR"],
+  "subcontractorTask.reportDone": ["SUBCONTRACTOR"],
   // The customer's warehouse confirms, declines and ships orders and keeps its stock (ADR 0038).
   "warehouseItem.create": ["CUSTOMER_WAREHOUSE"],
   "warehouseItem.update": ["CUSTOMER_WAREHOUSE"],
@@ -185,6 +201,21 @@ const CALLS: Record<string, Call> = {
     return deviationService.report(c, req.id, { type: "OTHER", comment: "x" });
   }),
   // Site map (ADR 0034): internal only.
+  // ── Subcontractor task list (ADR 0039) ──
+  "subcontractor.list": r("subcontractor", (c) => subcontractorService.list(c)),
+  "subcontractor.linkableMembers": r("subcontractor", (c) => subcontractorService.linkableMembers(c)),
+  "subcontractor.create": w("subcontractor", (c) => subcontractorService.create(c, { name: uniq("Oma") })),
+  "subcontractor.update": w("subcontractor", (c) => subcontractorService.update(c, subFx.subcontractor, { name: "Kaapeli Oy" })),
+  "subcontractor.archive": w("subcontractor", async (c) => subcontractorService.archive(c, (await subcontractorService.create(f.t.ownerCtx, { name: uniq("Tyhjä") })).id)),
+  "subcontractor.linkMember": w("subcontractor", (c) => subcontractorService.linkMember(c, c.membershipId, { subcontractorId: subFx.subcontractor })),
+  "subcontractor.assignActivity": w("subcontractor", async (c) => subcontractorService.assignActivity(c, await subActivity(), { subcontractorId: null })),
+  "subcontractorTask.list": r("subcontractorTask", async (c, role) => {
+    const rows = await subcontractorTaskService.list(c);
+    if (role !== "SUBCONTRACTOR") expect(rows).toEqual([]);
+    return rows;
+  }),
+  "subcontractorTask.accept": w("subcontractorTask", async (c) => subcontractorTaskService.accept(c, await subActivity())),
+  "subcontractorTask.reportDone": w("subcontractorTask", async (c) => subcontractorTaskService.reportDone(c, await subActivity(), { note: "Valmis" })),
   // ── Warehouse orders (ADR 0038) ──
   "warehouse.list": r("warehouse", (c) => warehouseService.list(c)),
   "warehouse.get": r("warehouse", (c) => warehouseService.get(c, f.warehouse)),
@@ -601,6 +632,10 @@ async function attempt(p: Promise<unknown>): Promise<Outcome> {
 // Registered after the main fixture so `f` exists.
 beforeAll(async () => {
   const o = f.t.ownerCtx;
+  subFx.subcontractor = (await subcontractorService.create(o, { name: "Kaapeli Oy" })).id;
+  subFx.building = (await structure.createBuilding(o, { siteId: f.site, name: "Aliurakka-alue" })).id;
+  subFx.workPackage = (await structure.createWorkPackage(o, f.project, { code: "AK", name: "Kaapelointi" })).id;
+  await subcontractorService.linkMember(o, ctxs.get("SUBCONTRACTOR")!.membershipId, { subcontractorId: subFx.subcontractor });
   hr.area = (await competenceAreaService.create(o, { category: "SECRET", name: "SECRET area" })).id;
   hr.type = (await qualificationTypeService.create(o, { name: "SECRET card" })).id;
   hr.profile = (await jobProfileService.create(o, { name: "SECRET job" })).id;

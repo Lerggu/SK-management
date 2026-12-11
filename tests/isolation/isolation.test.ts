@@ -69,8 +69,9 @@ import { marketingService } from "@/modules/marketing/service";
 import { billingSettingsService, salesDocumentService } from "@/modules/sales/service";
 import { siteMapService } from "@/modules/production/sitemap.service";
 import { warehouseItemService, warehouseOrderService, warehouseService } from "@/modules/warehouse/service";
+import { subcontractorService, subcontractorTaskService } from "@/modules/subcontractors/service";
 import { setTedFetchForTests } from "@/platform/integrations/ted";
-import { createMember, createTenant, meta, textFile, type Tenant } from "../helpers/fixtures";
+import { contextFor, createMember, createTenant, meta, textFile, type Tenant } from "../helpers/fixtures";
 
 interface World {
   a: Tenant;
@@ -156,6 +157,7 @@ interface World {
   mk: { lead: string; contact: string; draft: string; sent: string };
   sales: { draft: string; line: string; order: string; invoice: string };
   map: { map: string; gate: string; crane: string; deviation: string; bObject: string };
+  sub: { subcontractor: string; member: string; activity: string; bSubcontractor: string; bMember: string };
   wh: { warehouse: string; item: string; draft: string; submitted: string; approved: string; confirmed: string; shipped: string; shippedLine: string; confirmedLine: string; approvedLine: string; bSite: string; bWarehouse: string; bItem: string };
   bProject: string;
   bDocument: string;
@@ -401,6 +403,14 @@ beforeAll(async () => {
     return { id, lineId };
   };
   const [whDraft, whSubmitted, whApproved, whConfirmed, whShipped] = [await whOrder("DRAFT"), await whOrder("SUBMITTED"), await whOrder("APPROVED"), await whOrder("CONFIRMED"), await whOrder("SHIPPED")];
+  // ── Subcontractor task list in company A (ADR 0039) ──
+  const aSub = await subcontractorService.create(actx, { name: "A secret subcontractor" });
+  const aSubMember = await createMember(a, "SUBCONTRACTOR", [{ projectId: project.id }]);
+  await subcontractorService.linkMember(actx, aSubMember.membershipId, { subcontractorId: aSub.id });
+  await subcontractorService.assignActivity(actx, activity.id, { subcontractorId: aSub.id });
+  const bSub = await subcontractorService.create(b.ownerCtx, { name: "B subcontractor" });
+  const bSubMember = await createMember(b, "SUBCONTRACTOR", [{ projectId: bProject.id }]);
+  await subcontractorService.linkMember(b.ownerCtx, bSubMember.membershipId, { subcontractorId: bSub.id });
   const bWh = await warehouseService.create(b.ownerCtx, { projectId: bProject.id, name: "B warehouse" });
   const bWhItem = await warehouseItemService.create(b.ownerCtx, bWh.id, { code: "B-ITEM", name: "B item", unit: "kpl" });
 
@@ -500,6 +510,7 @@ beforeAll(async () => {
     mk: { lead: mkLead.id, contact: mkContact.id, draft: mkDraft.id, sent: mkSent.id },
     sales: { draft: saDraft.id, line: saLine.id, order: saOrder.id, invoice: saInvoice.id },
     map: { map: aMap.id, gate: aGate.id, crane: aCrane.id, deviation: aObjectDeviation.id, bObject: bObject.id },
+    sub: { subcontractor: aSub.id, member: aSubMember.membershipId, activity: activity.id, bSubcontractor: bSub.id, bMember: bSubMember.membershipId },
     wh: {
       warehouse: aWh.id,
       item: aWhItem.id,
@@ -1624,6 +1635,45 @@ const cases: Record<string, Case> = {
   "warehouseOrder.ship": () => expectNotFound(warehouseOrderService.ship(w.bCtx, w.wh.confirmed, { lines: [{ lineId: w.wh.confirmedLine, quantity: "1" }] })),
   "warehouseOrder.receive": () => expectNotFound(warehouseOrderService.receive(w.bCtx, w.wh.shipped, { lines: [{ lineId: w.wh.shippedLine, quantity: "2" }] })),
   "warehouseOrder.cancel": () => expectNotFound(warehouseOrderService.cancel(w.bCtx, w.wh.submitted, { note: "Hijacked" })),
+  // ── Subcontractor task list (ADR 0039) ──────────────────────────
+  "subcontractor.list": async () => {
+    const ids = (await subcontractorService.list(w.bCtx)).map((s) => s.id);
+    expect(ids).toContain(w.sub.bSubcontractor);
+    expect(ids).not.toContain(w.sub.subcontractor);
+  },
+  "subcontractor.linkableMembers": async () => {
+    const ids = (await subcontractorService.linkableMembers(w.bCtx)).map((m) => m.membershipId);
+    expect(ids).toContain(w.sub.bMember);
+    expect(ids).not.toContain(w.sub.member);
+  },
+  "subcontractor.create": async () => {
+    // A's name is free in B: registers are per company.
+    await subcontractorService.create(w.bCtx, { name: "A secret subcontractor" });
+    expect(await db.subcontractor.count({ where: { companyId: w.a.companyId } })).toBe(1);
+  },
+  "subcontractor.update": () => expectNotFound(subcontractorService.update(w.bCtx, w.sub.subcontractor, { name: "Hijacked" })),
+  "subcontractor.archive": () => expectNotFound(subcontractorService.archive(w.bCtx, w.sub.subcontractor)),
+  "subcontractor.linkMember": async () => {
+    await expectNotFound(subcontractorService.linkMember(w.bCtx, w.sub.member, { subcontractorId: null }));
+    // B cannot link its own member to A's subcontractor either.
+    await expectRejected(subcontractorService.linkMember(w.bCtx, w.sub.bMember, { subcontractorId: w.sub.subcontractor }));
+  },
+  "subcontractor.assignActivity": async () => {
+    await expectNotFound(subcontractorService.assignActivity(w.bCtx, w.sub.activity, { subcontractorId: null }));
+    await expectRejected(subcontractorService.assignActivity(w.bCtx, w.b3.activity, { subcontractorId: w.sub.subcontractor }));
+  },
+  "subcontractorTask.list": async () => {
+    const bSubCtx = await contextFor(w.b, (await db.companyMembership.findUniqueOrThrow({ where: { id: w.sub.bMember } })).userId);
+    expect((await subcontractorTaskService.list(bSubCtx)).map((x) => x.id)).not.toContain(w.sub.activity);
+  },
+  "subcontractorTask.accept": async () => {
+    const bSubCtx = await contextFor(w.b, (await db.companyMembership.findUniqueOrThrow({ where: { id: w.sub.bMember } })).userId);
+    await expectNotFound(subcontractorTaskService.accept(bSubCtx, w.sub.activity));
+  },
+  "subcontractorTask.reportDone": async () => {
+    const bSubCtx = await contextFor(w.b, (await db.companyMembership.findUniqueOrThrow({ where: { id: w.sub.bMember } })).userId);
+    await expectNotFound(subcontractorTaskService.reportDone(bSubCtx, w.sub.activity, { note: "Hijacked" }));
+  },
   "profile.setLocale": async () => {
     await profileService.setLocale(w.bUser, { locale: "en" });
     expect((await db.user.findUniqueOrThrow({ where: { id: w.a.owner.user.id } })).locale).toBeNull();
