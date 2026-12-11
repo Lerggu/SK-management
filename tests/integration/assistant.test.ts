@@ -12,6 +12,7 @@ import { setSpeechForTests } from "@/platform/speech";
 import type { RequestContext } from "@/platform/authz";
 import { projectService, siteService } from "@/modules/projects/service";
 import { assistantService } from "@/modules/assistant/service";
+import { projectSetupStatus } from "@/modules/assistant/setup";
 import { createMember, createTenant, type Tenant } from "../helpers/fixtures";
 
 let t: Tenant;
@@ -79,6 +80,58 @@ describe("assistant", () => {
     const p = await db.project.findFirstOrThrow({ where: { companyId: t.companyId, name: "Mikkeli" }, include: { sites: true } });
     expect(p.code).toBe("MIK-01");
     expect(p.sites.map((s) => s.name)).toEqual(["Keskusta"]);
+  });
+
+  it("guided set-up (phase 2): status shows what is missing; people, gates and the warehouse are proposed and confirmed", async () => {
+    const p = await projectService.create(o, { code: "OHJ-1", name: "Ohjattu" });
+    const s = await siteService.create(o, p.id, { name: "Kenttä" });
+    const before = await projectSetupStatus(o, p.id);
+    expect(before.steps.filter((x) => !x.done).map((x) => x.key)).toEqual(["basics", "people", "logistics", "warehouse", "workforce", "schedule"]);
+    expect(before.nextStep).toBe("basics");
+    expect(before.missingRoles).toEqual(["PROJECT_MANAGER", "SITE_MANAGER"]);
+    expect(before.sitesWithoutGate).toEqual(["Kenttä"]);
+
+    const sm = await createMember(t, "SITE_MANAGER");
+    // The model sees find_users and project_setup_status among its tools.
+    useFake((outputs?: Record<string, unknown>) => {
+      expect(Object.keys(outputs ?? {})).toEqual(expect.arrayContaining(["find_users", "project_setup_status"]));
+      return answer("Lisätään työmaapäällikkö, portti ja asiakkaan varasto.", [
+        { type: "assign_project_member", params: { projectId: p.id, userId: sm.user.id, role: "SITE_MANAGER" } },
+        { type: "create_logistics_location", params: { siteId: s.id, kind: "GATE", name: "Portti 1", opens: "6.00", closes: "18:00" } },
+        { type: "create_logistics_location", params: { siteId: s.id, kind: "GATE", name: "Ilman aikoja" } },
+        { type: "create_warehouse", params: { projectId: p.id, name: "Asiakkaan varasto", ownerName: "Asiakas Oy" } },
+      ])();
+    });
+    const r = await assistantService.converse(o, { message: "Jatketaan projektin Ohjattu perustamista." });
+    // A gate without opening hours is dropped already at the proposal.
+    expect(r.actions.map((a) => a.summary)).toEqual([
+      `${sm.user.name} projektiin OHJ-1 Ohjattu, rooli Työmaapäällikkö`,
+      "Portti ”Portti 1” työmaalle Kenttä, auki 06:00–18:00",
+      "Asiakkaan varasto ”Asiakkaan varasto” projektiin OHJ-1 Ohjattu, omistaja Asiakas Oy",
+    ]);
+    expect(r.messages.at(-1)?.text).toContain("1 epäselvää ehdotusta jätettiin pois");
+    expect((await assistantService.confirmAll(o, r.conversationId!)).results.map((x) => x.status)).toEqual(["CONFIRMED", "CONFIRMED", "CONFIRMED"]);
+
+    const after = await projectSetupStatus(o, p.id);
+    expect(after.missingRoles).toEqual(["PROJECT_MANAGER"]);
+    expect(after.sites[0].gates).toEqual(["Portti 1"]);
+    expect(after.warehouses).toBe(1);
+    expect(await db.auditEvent.count({ where: { companyId: t.companyId, action: "project_member.assign", projectId: p.id } })).toBe(1);
+  });
+
+  it("guided set-up: the person's own rights apply to every step", async () => {
+    const p = await projectService.create(o, { code: "OHJ-2", name: "Rajattu" });
+    const sup = await createMember(t, "SUPERVISOR", [{ projectId: p.id }]);
+    let users: unknown = null;
+    useFake((outputs?: Record<string, unknown>) => {
+      users = outputs?.find_users;
+      return answer("Lisätään henkilö.", [{ type: "assign_project_member", params: { projectId: p.id, userId: sup.user.id, role: "PROJECT_MANAGER" } }])();
+    });
+    const r = await assistantService.converse(sup, { message: "Lisää minut projektipäälliköksi." });
+    expect(users).toEqual({ error: "no access to project members" });
+    // Proposed, but confirming runs with the supervisor's own rights.
+    await expect(assistantService.confirm(sup, r.actions[0].id)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(projectSetupStatus(await createMember(t, "EMPLOYEE"), p.id)).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it("drops invalid or invented proposals, and a new turn replaces unconfirmed ones", async () => {

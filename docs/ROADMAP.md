@@ -34,7 +34,7 @@ Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jä
 | ✅ Henkilötunnus | Sovellustason salaus, oma oikeus, jokainen katselu auditoidaan, ei listoissa, viennissä eikä tekoälyllä | 2026-11-18 | [0028](adr/0028-personal-identity-code.md) |
 | ✅ Tiimit | Tiimit ja vetäjät, rotaatio koko tiimille kerralla | 2026-11-18 | [0029](adr/0029-teams.md) |
 | ✅ Jäsenten oikeudet ja rekisteröinti | Henkilökohtaiset lisäoikeudet, rekisteröitymislomake ensimmäisellä kirjautumisella, Oma profiili -sivu (2026-12-06) | 2026-11-18 | [0030](adr/0030-member-access-and-registration.md) |
-| 🟡 Avustaja, vaihe 1 | Ääni- ja tekstiavustaja ehdottaa toimintoja, ihminen vahvistaa; puhe Azure AI Speechillä | 2026-11-18 | [0031](adr/0031-assistant.md) |
+| ✅ Avustaja, vaiheet 1–2 | Ääni- ja tekstiavustaja ehdottaa toimintoja, ihminen vahvistaa; vaihe 2 (2026-12-11): projektin ohjattu perustaminen vaihe vaiheelta; puhe Azure AI Speechillä | 2026-11-18 | [0031](adr/0031-assistant.md) |
 | 🟡 Markkinointiautomaatio | Hankintojen etsintä (TED, verkkohaku, kantaverkkoyhtiöt, Hilma), kirjeluonnokset, soittolistat, ihminen hyväksyy lähetykset; hienosäätö käynnissä | 2026-11-17 | [0032](adr/0032-marketing-automation.md), [MARKETING_GUIDE](MARKETING_GUIDE.md) |
 | ✅ Myyntiasiakirjat | Tilausvahvistukset, laskut ja hyvityslaskut PDF:nä SK Infran asettelulla, lähetys sähköpostilla, vuokra- ja myyntiehdot | 2026-11-24 | [0033](adr/0033-sales-documents.md) |
 | ✅ Työmaakartta | Työmaan pohjakuva, kohteiden raahaus kartalle, tehtävät ja poikkeamat kohteisiin | 2026-11-24 | [0034](adr/0034-site-map.md) |
@@ -57,7 +57,6 @@ Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jä
 ### Odottaa omistajan päätöstä
 | Aihe | Mitä se tarkoittaisi | Lähde |
 |---|---|---|
-| ⏸️ Avustaja, vaihe 2 | Koko projektin ohjattu perustaminen avustajan kautta | [0031](adr/0031-assistant.md) |
 | ⏸️ Avustaja, vaihe 3: WhatsApp | Avustaja WhatsAppissa, henkilöt tunnistetaan rekisteröinnin puhelinnumeroista. Vaatii oman hyväksynnän | [0031](adr/0031-assistant.md) |
 | ⏸️ Resurssioptimointi | Automaattinen uudelleenaikataulutus ja yritysten yhteinen resurssipooli. Ehdotukset jäisivät aina ihmisen hyväksyttäviksi | [0026](adr/0026-production-control.md), [V8_PLAN](V8_PLAN.md) |
 | ⏸️ Konsernin yhteiset resurssit tuotannonohjaukseen ja rotaatioon | Nyt miehitysehdokkaina ja rotaatiossa ovat vain yrityksen omat henkilöt; yhteiset resurssit varataan varaussivulta | [0026](adr/0026-production-control.md), [0027](adr/0027-workforce-rotation.md) |

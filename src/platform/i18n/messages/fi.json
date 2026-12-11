@@ -3482,7 +3482,9 @@
     "unknownId": "Ehdotus viittasi tietoon, jota ei löytynyt.",
     "speechUnavailable": "Puheentunnistus ei ole käytössä. Kirjoita viesti.",
     "speechFailed": "Puheentunnistus epäonnistui. Yritä uudelleen tai kirjoita.",
-    "audioFormat": "Äänitys oli liian pitkä tai väärässä muodossa (enintään 60 s)."
+    "audioFormat": "Äänitys oli liian pitkä tai väärässä muodossa (enintään 60 s).",
+    "setupButton": "Perusta uusi projekti vaiheittain",
+    "setupStart": "Perustetaan uusi projekti. Ohjaa minut vaihe vaiheelta."
   },
   "marketing": {
     "title": "Markkinointi",

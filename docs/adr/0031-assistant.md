@@ -41,9 +41,30 @@
 - A microphone button on every page opens *Avustaja*.
 - The page shows the chat, proposal cards with Confirm and Cancel, and the money amount field.
 
+### Addendum 2026-12-11: phase 2, guided project set-up
+- **Owner go-ahead:** "aloita vaan" for the roadmap items awaiting a decision (2026-12-06), and "do everything automatically" (2026-12-11). WhatsApp (phase 3) still needs its own decision because it needs a Meta Business account and a number.
+- **How it works:** a button *Perusta uusi projekti vaiheittain* on the assistant page starts a conversation. The prompt (`assistant/2`) leads the person one step per turn:
+  1. basics (name, customer, start and end);
+  2. sites;
+  3. people: project manager, site manager and supervisors;
+  4. gates with opening hours and storage on each site;
+  5. the customer's warehouse (ADR 0038), if the customer supplies material;
+  6. workforce on the sites (rotation or teams).
+
+  Takt plans are made in Tahtiohjaus, and the assistant says so at the end.
+- **New read-only tools:**
+  - `project_setup_status` (`modules/assistant/setup.ts`): what a project has and lacks, and the next step;
+  - `find_users`: active users of the company, by name, only for members who may assign people to projects.
+- **New proposals:**
+  - `assign_project_member` (internal project roles only, never external ones);
+  - `create_logistics_location` (a gate needs opening hours already at the proposal);
+  - `create_warehouse`.
+
+  As before, nothing is saved until the person confirms, and each step runs through the normal service with the person's own rights and audit.
+
 ## Consequences
 - **Free text is not stored in the run log.** The `ai_runs` question/kind rule stays, and the text lives only in the person's conversation.
 - **Deterministic test provider:** understands only "uusi projekti X" and "henkilö Etunimi Sukunimi", for tests and keyless development.
 - **Next steps:**
-  - phase 2: guided whole-project set-up;
+  - phase 2: guided whole-project set-up (done 2026-12-11, addendum above);
   - phase 3: WhatsApp, with phone numbers from the registration form identifying people.

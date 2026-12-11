@@ -3482,7 +3482,9 @@
     "unknownId": "The proposal referred to something that was not found.",
     "speechUnavailable": "Speech recognition is not available. Please type.",
     "speechFailed": "Speech recognition failed. Try again or type.",
-    "audioFormat": "The recording was too long or in the wrong format (max 60 s)."
+    "audioFormat": "The recording was too long or in the wrong format (max 60 s).",
+    "setupButton": "Set up a new project step by step",
+    "setupStart": "Let's set up a new project. Guide me step by step."
   },
   "marketing": {
     "title": "Marketing",
