@@ -8,7 +8,7 @@ import { AppShell } from "@/ui/shell/app-shell";
 import { ExternalGuard } from "./_components/external-guard";
 import { getLocale, requireCompanyContext, requireUserContext } from "@/app/_lib/context";
 import { requireRegistered } from "@/app/_lib/registration";
-import { mobilePrimary, navGroups } from "@/app/_lib/nav";
+import { externalHome, mobilePrimary, navGroups } from "@/app/_lib/nav";
 import { setLocaleAction, signOutAction } from "@/app/_lib/shell-actions";
 
 export default async function CompanyLayout({ children, params }: { children: React.ReactNode; params: Promise<{ companySlug: string }> }) {
@@ -17,11 +17,12 @@ export default async function CompanyLayout({ children, params }: { children: Re
   const uctx = await requireUserContext();
   const pathname = (await headers()).get("x-pathname");
   await requireRegistered(uctx, pathname ?? `/c/${companySlug}/dashboard`);
-  const [companies, t, tc, tl, locale, myEmployeeId] = await Promise.all([
+  const [companies, t, tc, tl, tp, locale, myEmployeeId] = await Promise.all([
     companyDirectoryService.listMyCompanies(uctx),
     getTranslations("nav"),
     getTranslations("common"),
     getTranslations("locale"),
+    getTranslations("profile"),
     getLocale(),
     hrCardService.myEmployeeId(ctx),
   ]);
@@ -41,6 +42,7 @@ export default async function CompanyLayout({ children, params }: { children: Re
         switchCompany: t("switchCompany"),
         allCompanies: t("allCompanies"),
         signOut: tc("signOut"),
+        profile: tp("link"),
         language: tc("language"),
         fi: tl("fi"),
         en: tl("en"),
@@ -49,7 +51,7 @@ export default async function CompanyLayout({ children, params }: { children: Re
       setLocaleAction={setLocaleAction}
     >
       {/* External members (Client, Subcontractor) are kept in the portal. */}
-      {ctx.external ? <ExternalGuard portalHref={`/c/${companySlug}/portal`}>{children}</ExternalGuard> : children}
+      {ctx.external ? <ExternalGuard portalHref={externalHome(ctx)}>{children}</ExternalGuard> : children}
       {canUseAssistant(ctx) && !(pathname ?? "").includes("/assistant") && <AssistantButton href={`/c/${companySlug}/assistant`} label={tc("assistant")} />}
     </AppShell>
   );

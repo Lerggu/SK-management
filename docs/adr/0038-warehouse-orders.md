@@ -1,0 +1,63 @@
+# ADR 0038 — Warehouse orders from the customer's warehouse
+
+- Status: Accepted (owner request and decisions 2026-12-11).
+- The owner asked whether logistics has warehouse management: an order to a warehouse that is "quoted", followed and acknowledged as received. It did not. Logistics requests (V4) and deliveries track gate slots and site storage, and material batches (V5) track material on site, but there was no warehouse, no stock and no order with lines.
+- **Owner decisions (2026-12-11):**
+  - the warehouse is the customer's external warehouse;
+  - no prices;
+  - the logistics manager and the warehouse approve;
+  - stock balances are needed.
+
+## Decision
+
+### Model (migration `20261211090000_warehouse_orders`)
+- **`warehouses`**: the customer's warehouse that supplies a project. It is owned by the company that records it (owner requirement 3); `owner_name` names the customer.
+- **`warehouse_items`**: the items (nimikkeet) of a warehouse with code, name, unit and `balance`. The code is unique among the warehouse's active items, case-insensitively.
+- **`warehouse_movements`** (append-only, trigger blocks UPDATE/DELETE): `RECEIPT` (+), `ISSUE` (−, from shipping an order) and `ADJUSTMENT` (±, inventory correction with a reason). A trigger applies each movement to the item's balance; the balance cannot be written directly and a CHECK keeps it at zero or above, so stock can never go negative.
+- **`warehouse_orders`** and **`warehouse_order_lines`**: an order from one site to one warehouse of the same project, with requested, confirmed, shipped and received quantity per line. Numbered per company (`VT-0001`) under an advisory lock.
+- Composite foreign keys keep the site, warehouse, items and movements in one company and the items in the order's warehouse. All five tables have row-level security (ADR 0022).
+
+### Life cycle
+`DRAFT → SUBMITTED → APPROVED → CONFIRMED → SHIPPED → RECEIVED`, plus `REJECTED` and `CANCELLED`.
+
+| Step | Who | What |
+|---|---|---|
+| Create, edit, submit | site (`warehouse.order`) | lines only while a draft |
+| Approve / reject | logistics manager (`warehouse.approve`) | rejection needs a reason |
+| Confirm / decline | warehouse (`portal.warehouse`) | confirmed quantity ≤ requested per line, delivery date required; this is the "quote" without prices |
+| Ship | warehouse | shipped ≤ confirmed; the shipped quantities are taken out of stock in the same transaction, and the step fails if the stock is not enough |
+| Receive | site (`warehouse.order`) | received ≤ shipped per line; a shortage needs a line note; the order closes |
+| Cancel | site while draft or submitted; logistics manager until shipped | reason required |
+
+A database guard enforces the same transitions, keeps a closed order unchanged and fixes the site and warehouse once submitted. Every step is audited (`warehouse_order.*`, `warehouse_stock.movement`, `warehouse.*`, `warehouse_item.*`).
+
+### Access
+- New permissions, all project-level and not sensitive: `warehouse.view`, `warehouse.order`, `warehouse.approve`, `warehouse.manage`, and the external-only `portal.warehouse`.
+- Grants: CEO, Project director and Logistics coordinator get all four; Project manager view, order and manage; Site manager and Supervisor view and order.
+- **New external role template `CUSTOMER_WAREHOUSE` ("Asiakkaan varasto")**: `project.view`, `warehouse.view`, `portal.warehouse`, assigned per project. The warehouse staff confirm, decline and ship orders and keep their stock (items, receipts, corrections). They do not see site drafts, documents, money or any other project data, and they cannot order, approve or receive. They land on the warehouse orders instead of the portal.
+- `warehouse.manage` may act for the warehouse (confirm, ship, keep stock) when the warehouse does not use the system, e.g. when the confirmation comes by e-mail.
+- Stock balances on an order are shown to those who act for the warehouse.
+- Orders waiting for approval appear in the dashboard box "Odottaa päätöstäsi" for `warehouse.approve`.
+
+### User interface
+- *Tuotannonohjaus → Varastotilaukset* (`/c/<yritys>/warehouse`): orders with filters (open, done, all), warehouses, and a form to set up a warehouse.
+- New order on the phone: site, warehouse, item rows with quantity.
+- The order page shows the lines and only the step that is next for the person.
+- The warehouse page lists items with balances; the warehouse side records receipts and corrections there.
+- User guide: `docs/WAREHOUSE_GUIDE.md`.
+
+## Consequences
+- The authorization matrix, the external-boundary suite (now with the Customer warehouse role against every service) and the tenant-isolation suite cover the new services; integration tests are in `tests/integration/warehouse.test.ts`, E2E in `tests/e2e/warehouse.spec.ts`.
+- **Addendum 2026-12-11 (follow-ups):**
+  - **E-mail notifications** (`modules/warehouse/notify.ts`): each step e-mails the next party, chosen by capability:
+    - submitted → `warehouse.approve`;
+    - approved or cancelled after approval → `portal.warehouse` (the warehouse);
+    - confirmed, declined, shipped or rejected → the site person who created or submitted the order;
+    - received → the warehouse.
+
+    The person who took the step is not e-mailed, and a mail failure never undoes the step.
+  - **Receipt into material batches:** when acknowledging receipt, a site person with `material.manage` can also record the received lines as material batches on the site. There is one batch per line (code `VT-0001-1` …, status RECEIVED), so the goods continue in the V5 material flow. Batches keep one decimal; the exact quantity stays on the order.
+- **Not linked yet** (later, if wanted):
+  - a shipment does not create a gate slot (`deliveries`) automatically;
+  - no partial deliveries: a line is shipped once and received once (a shortage is recorded, a new order covers the rest);
+  - no photos on receipt.

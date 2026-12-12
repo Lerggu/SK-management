@@ -25,6 +25,8 @@ import { taktPlanService } from "@/modules/takt/plan.service";
 import { bookingService } from "@/modules/logistics/booking.service";
 import { createBookingAction } from "../../../../logistics/actions";
 import { materialTraceService } from "@/modules/lifting/material.service";
+import { subcontractorService } from "@/modules/subcontractors/service";
+import { assignActivityAction } from "../../../subcontractors/actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("takt"))("activity") };
@@ -37,7 +39,7 @@ export default async function ActivityPage({ params }: Props) {
   const ctx = await requireCompanyContext(companySlug);
   const d = await loadOr404(taktActivityService.get(ctx, activityId));
   if (d.plan.id !== planId) notFound();
-  const [t, tc, format] = await Promise.all([getTranslations("takt"), getTranslations("common"), getFormatter()]);
+  const [t, tc, ts, format, subcontractors] = await Promise.all([getTranslations("takt"), getTranslations("common"), getTranslations("subcontractors"), getFormatter(), subcontractorService.list(ctx).catch(() => [])]);
   const a = d.activity;
   const perms = d.permissions;
   const board = perms.manage ? await taktPlanService.board(ctx, planId) : null;
@@ -107,6 +109,27 @@ export default async function ActivityPage({ params }: Props) {
               )}
             </div>
           )}
+        </Section>
+
+        <Section title={ts("title")}>
+          <div className="space-y-2 text-sm" data-testid="activity-subcontractor">
+            <p>{a.subcontractorId ? (subcontractors.find((s) => s.id === a.subcontractorId)?.name ?? "–") : ts("noSubcontractor")}</p>
+            {a.subcontractorId && (
+              <p className="text-muted-foreground">
+                {a.subDoneReportedAt
+                  ? ts("reportedDoneAt", { at: fmtDateTime(format, a.subDoneReportedAt) }) + (a.subDoneNote ? ` – ${a.subDoneNote}` : "")
+                  : a.subAcceptedAt
+                    ? ts("acceptedAt", { at: fmtDateTime(format, a.subAcceptedAt) })
+                    : ts("notAccepted")}
+              </p>
+            )}
+            {perms.manage && (
+              <ActionForm action={assignActivityAction.bind(null, companySlug, a.id)} showSuccess className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+                <SelectField name="subcontractorId" label={ts("assign")} options={subcontractors.map((s) => ({ value: s.id, label: s.name }))} defaultValue={a.subcontractorId ?? ""} placeholder={ts("none")} />
+                <SubmitButton variant="outline">{ts("save")}</SubmitButton>
+              </ActionForm>
+            )}
+          </div>
         </Section>
 
         {perms.progress && (

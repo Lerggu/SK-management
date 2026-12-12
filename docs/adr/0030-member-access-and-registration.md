@@ -44,6 +44,12 @@
 - **No projects flag:** an external member with no projects gets a "Ei projekteja" badge on the members page, and the empty portal tells the person to ask the inviter for access.
 - **Portal guard:** external members are kept in the portal by a client-side guard on the browser's real path, plus a page-level redirect on the dashboard. The earlier layout `redirect()` relied on the request path header, which is stale during a redirect chain (registration → `/` → dashboard → portal) and is not re-run on client-side navigation; that left new external users on a blank page. Services still enforce access on the server.
 
+### Addendum 2026-12-06: "Oma profiili"
+- **Where:** `/c/<yritys>/profile`, opened from the name at the bottom of the sidebar (desktop) or *Lisää → Oma profiili* (phones). External members may open it too (`profile` is an allowed external section).
+- **What:** the same fields as the registration form (name, phone, organisation, job title, language). The privacy notice is not asked again; `registered_at` and `privacy_accepted_at` stay unchanged. The e-mail address (sign-in identity) is shown but cannot be changed.
+- **Rules:** `profileService.updateProfile` uses the registration schema without the acceptance; external users still cannot leave the organisation empty. Only a registered person can edit (`profile.notRegistered` otherwise). A changed language also sets the language cookie.
+- **Audit:** `user.profile_update` with only the changed fields; the phone is masked. Saving unchanged details writes no event.
+
 ## Consequences
 - **The data notice is a short summary.** A full privacy notice document from the company can be linked from it later.
-- **The profile cannot yet be edited afterwards.** A "my profile" page would reuse the same service.
+- **The profile can be edited afterwards** on the "Oma profiili" page (addendum 2026-12-06).

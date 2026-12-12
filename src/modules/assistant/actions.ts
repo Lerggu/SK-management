@@ -19,6 +19,9 @@ import { rotationService } from "@/modules/workforce/rotation.service";
 import { teamService } from "@/modules/workforce/team.service";
 import { logisticsRequestService } from "@/modules/logistics/logistics.service";
 import { hseObservationService } from "@/modules/hse/hse.service";
+import { logisticsLocationService } from "@/modules/logistics/logistics.service";
+import { warehouseService } from "@/modules/warehouse/service";
+import { getRoleTemplate } from "@/platform/authz";
 
 const ref = z.string().trim().regex(/^(#\d{1,2}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i, "validation.invalidOption");
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "validation.date");
@@ -27,7 +30,7 @@ const name = (max: number) => z.string().trim().min(1).max(max);
 const opt = (max: number) => z.string().trim().max(max).optional().nullable();
 
 export type Resolver = (value: string) => string;
-export type Labels = { project: (id: string) => Promise<string>; site: (id: string) => Promise<string>; employee: (id: string) => Promise<string>; team: (id: string) => Promise<string> };
+export type Labels = { project: (id: string) => Promise<string>; site: (id: string) => Promise<string>; employee: (id: string) => Promise<string>; team: (id: string) => Promise<string>; user: (id: string) => Promise<string> };
 
 interface ActionDef<S extends z.ZodTypeAny> {
   description: string;
@@ -39,6 +42,11 @@ interface ActionDef<S extends z.ZodTypeAny> {
 
 const def = <S extends z.ZodTypeAny>(d: ActionDef<S>) => d;
 const STATUS_FI: Record<string, string> = { WORK: "töissä", OFF: "vapaalla", VACATION: "lomalla", SICK: "sairaana", TRAINING: "koulutuksessa", OTHER: "poissa (muu syy)" };
+/** Project roles the assistant may give in a guided set-up (internal roles only). */
+const PROJECT_ROLES = ["PROJECT_MANAGER", "SITE_MANAGER", "SUPERVISOR", "LOGISTICS_COORDINATOR", "HSE", "EMPLOYEE", "LIFTING_SUPERVISOR"] as const;
+const LOCATION_FI: Record<string, string> = { GATE: "Portti", UNLOADING: "Purkupaikka", STORAGE: "Varastopaikka" };
+const uuidOnly = z.string().trim().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "validation.invalidOption");
+const clockText = z.string().trim().regex(/^([01]?\d|2[0-3])[:.][0-5]\d$/, "validation.time").transform((s) => s.replace(".", ":").padStart(5, "0"));
 const fiDate = (iso: string) => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.${iso.slice(0, 4)}`;
 const fiDateTime = (iso: string) => `${fiDate(iso.slice(0, 10))} klo ${iso.slice(11, 16)}`;
 
@@ -153,6 +161,44 @@ export const ACTIONS = {
       const now = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Helsinki", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date()).replace(" ", "T");
       const o = await hseObservationService.create(ctx, { projectId: r(p.projectId), siteId: p.siteId ? r(p.siteId) : null, kind: "SAFETY_OBSERVATION", title: p.title, description: p.description ?? null, occurredAt: now });
       return { id: o.id, label: p.title };
+    },
+  }),
+  // ── Guided project set-up (phase 2) ──
+  assign_project_member: def({
+    description: `Add an existing user (from find_users) to a project with a project role. Params: projectId (id or #n), userId, role (${PROJECT_ROLES.join("|")}).`,
+    params: z.object({ projectId: ref, userId: uuidOnly, role: z.enum(PROJECT_ROLES) }),
+    async summary(p, l) {
+      return `${await l.user(p.userId)} projektiin ${await l.project(p.projectId)}, rooli ${getRoleTemplate(p.role)?.name.fi ?? p.role}`;
+    },
+    async execute(ctx, p, r) {
+      const role = await readClient().role.findFirst({ where: { companyId: ctx.company.id, key: p.role, archivedAt: null }, select: { id: true } });
+      if (!role) throw new ValidationError({ _form: ["assistant.unknownId"] });
+      const m = await projectService.assignMember(ctx, r(p.projectId), { userId: p.userId, roleId: role.id });
+      return { id: m.id, label: getRoleTemplate(p.role)?.name.fi ?? p.role };
+    },
+  }),
+  create_logistics_location: def({
+    description: "Create a gate (GATE, with opening hours), unloading point (UNLOADING) or storage location (STORAGE) on a site. Params: siteId (id or #n), kind, name, opens, closes (HH:MM on the half hour, required for a gate: ask if not said), notes.",
+    params: z
+      .object({ siteId: ref, kind: z.enum(["GATE", "UNLOADING", "STORAGE"]), name: name(80), opens: clockText.optional().nullable(), closes: clockText.optional().nullable(), notes: opt(300) })
+      .refine((v) => v.kind !== "GATE" || (v.opens && v.closes), { path: ["opens"], message: "validation.required" }),
+    async summary(p, l) {
+      return [`${LOCATION_FI[p.kind]} ”${p.name}” työmaalle ${await l.site(p.siteId)}`, p.opens && p.closes ? `auki ${p.opens}–${p.closes}` : null].filter(Boolean).join(", ");
+    },
+    async execute(ctx, p, r) {
+      const loc = await logisticsLocationService.create(ctx, { siteId: r(p.siteId), kind: p.kind, name: p.name, opens: p.opens ?? "", closes: p.closes ?? "", notes: p.notes ?? null });
+      return { id: loc.id, label: p.name };
+    },
+  }),
+  create_warehouse: def({
+    description: "Record the customer's warehouse that supplies a project (warehouse orders, no prices). Params: projectId (id or #n), name, ownerName (the customer), address.",
+    params: z.object({ projectId: ref, name: name(120), ownerName: opt(160), address: opt(200) }),
+    async summary(p, l) {
+      return [`Asiakkaan varasto ”${p.name}” projektiin ${await l.project(p.projectId)}`, p.ownerName ? `omistaja ${p.ownerName}` : null].filter(Boolean).join(", ");
+    },
+    async execute(ctx, p, r) {
+      const w = await warehouseService.create(ctx, { projectId: r(p.projectId), name: p.name, ownerName: p.ownerName ?? null, address: p.address ?? null });
+      return { id: w.id, label: p.name };
     },
   }),
   add_employee_rate: def({

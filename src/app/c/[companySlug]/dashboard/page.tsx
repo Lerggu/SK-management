@@ -8,7 +8,7 @@ import { todayInDisplayZone } from "@/platform/i18n/config";
 import { timesheetService } from "@/modules/timesheets/service";
 import { projectService, siteService } from "@/modules/projects/service";
 import { D } from "@/modules/finance/calculations";
-import { hasHseAccess, hasTimeAccess } from "@/app/_lib/nav";
+import { externalHome, hasHseAccess, hasTimeAccess } from "@/app/_lib/nav";
 import { hrOverviewService } from "@/modules/hr/overview.service";
 import { openDiaryAction } from "../diary/actions";
 import { ActionButton } from "@/ui/components/form";
@@ -45,8 +45,8 @@ function Stat({ label, value, href, icon: Icon }: { label: string; value: number
 export default async function DashboardPage({ params }: { params: Promise<{ companySlug: string }> }) {
   const { companySlug } = await params;
   const ctx = await requireCompanyContext(companySlug);
-  // External members land in the portal (a page-level redirect is followed on every navigation).
-  if (ctx.external) redirect(`/c/${companySlug}/portal`);
+  // External members land in the portal, the customer's warehouse in its orders (a page-level redirect is followed on every navigation).
+  if (ctx.external) redirect(externalHome(ctx));
   const base = `/c/${companySlug}`;
   const [summary, t, ta, format] = await Promise.all([dashboardService.summary(ctx), getTranslations("dashboard"), getTranslations("audit.actions"), getFormatter()]);
   await companyAdminService.rememberCompany(ctx);

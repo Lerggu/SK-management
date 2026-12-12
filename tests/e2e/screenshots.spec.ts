@@ -165,3 +165,16 @@ test("capture V8 views", async ({ browser }, testInfo) => {
   await pm.waitForURL(/\/ai$/);
   await pm.screenshot({ path: `${dir}/ai-controller.png`, fullPage: true, caret: "initial" });
 });
+
+test("capture warehouse views", async ({ page }, testInfo) => {
+  const dir = `docs/screenshots/${testInfo.project.name}`;
+  await page.goto("/c/sk-infra-demo/warehouse");
+  await page.screenshot({ path: `${dir}/warehouse-orders.png`, caret: "initial" });
+  await page.getByRole("link", { name: /VT-0003/ }).click();
+  await page.waitForURL(/warehouse\/orders\/[0-9a-f-]{36}$/);
+  await page.screenshot({ path: `${dir}/warehouse-order.png`, caret: "initial", fullPage: true });
+  await page.goto("/c/sk-infra-demo/warehouse");
+  await page.getByRole("link", { name: /^Asiakkaan keskusvarasto/ }).click();
+  await page.waitForURL(/warehouse\/[0-9a-f-]{36}$/);
+  await page.screenshot({ path: `${dir}/warehouse-stock.png`, caret: "initial" });
+});

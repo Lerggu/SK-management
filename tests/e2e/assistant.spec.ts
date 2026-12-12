@@ -23,3 +23,16 @@ test("type a request, confirm the proposal, the project is created", async ({ pa
   await page.goto("/c/sk-infra-demo/projects");
   await expect(page.getByText(name).first()).toBeVisible();
 });
+
+test("guided project set-up starts from one tap", async ({ browser }, testInfo) => {
+  // A member without earlier conversations (one per viewport, they share the database).
+  const user = testInfo.project.name === "mobile" ? "siteManager" : "supervisor";
+  const context = await browser.newContext({ storageState: authFile(user), viewport: testInfo.project.use.viewport ?? undefined });
+  const page = await context.newPage();
+  await page.goto("/c/sk-infra-demo/assistant");
+  await page.getByTestId("assistant-setup").click();
+  const messages = page.getByTestId("assistant-messages");
+  await expect(messages.locator('[data-role="user"]').last()).toContainText("Perustetaan uusi projekti");
+  await expect(messages.locator('[data-role="assistant"]').last()).toBeVisible();
+  await context.close();
+});

@@ -8,7 +8,7 @@ import { hseOverviewService } from "@/modules/hse/hse.service";
 import { clientApprovalService } from "@/modules/commercial/client-approval.service";
 import { documentService } from "@/modules/documents/service";
 import { Button } from "@/ui/components/button";
-import { ActionForm, FileField, SelectField, SubmitButton, TextField, TextareaField } from "@/ui/components/form";
+import { ActionButton, ActionForm, FileField, SelectField, SubmitButton, TextField, TextareaField } from "@/ui/components/form";
 import { EXTERNAL_SUBMISSION_CATEGORIES } from "@/modules/documents/schemas";
 import { submitDocumentAction } from "../actions";
 import { ProgressBar } from "@/ui/components/progress-bar";
@@ -17,6 +17,8 @@ import { StatusBadge } from "@/ui/components/status-badge";
 import { fmtDate, fmtDateTime, fmtMoney } from "@/ui/format";
 import { loadOr404, requireCompanyContext } from "@/app/_lib/context";
 import { MetricTiles } from "../../hse/_components/forms";
+import { subcontractorTaskService } from "@/modules/subcontractors/service";
+import { acceptTaskAction, reportTaskDoneAction } from "../../takt/subcontractors/actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("portal"))("title") };
@@ -30,7 +32,7 @@ export default async function PortalProjectPage({ params, searchParams }: Props)
   const ctx = await requireCompanyContext(companySlug);
   const project = await loadOr404(portalService.project(ctx, projectId));
   const s = project.sections;
-  const [t, th, td, format, schedule, figures, approvals, documents, own, delivered] = await Promise.all([
+  const [t, th, td, format, schedule, figures, approvals, documents, own, delivered, tasks, ts] = await Promise.all([
     getTranslations("portal"),
     getTranslations("hse"),
     getTranslations("documents"),
@@ -41,6 +43,8 @@ export default async function PortalProjectPage({ params, searchParams }: Props)
     s.documents ? documentService.list(ctx, { projectId }) : Promise.resolve([]),
     s.reportHse ? hseOverviewService.register(ctx, projectId) : Promise.resolve(null),
     s.subcontractor ? documentService.listOwnSubmissions(ctx, projectId) : Promise.resolve([]),
+    s.subcontractor ? subcontractorTaskService.list(ctx, { projectId }) : Promise.resolve([]),
+    getTranslations("subcontractors"),
   ]);
   const base = `/c/${companySlug}`;
   const pending = approvals.filter((a) => a.decision === "PENDING");
@@ -114,6 +118,49 @@ export default async function PortalProjectPage({ params, searchParams }: Props)
                   ))}
                 </RowList>
               </div>
+            )}
+          </Section>
+        )}
+
+        {s.subcontractor && (
+          <Section title={ts("myTasks")}>
+            {tasks.length === 0 ? (
+              <EmptyState>{ts("noTasks")}</EmptyState>
+            ) : (
+              <ul className="divide-y" data-testid="my-tasks">
+                {tasks.map((a) => (
+                  <li key={a.id} className="space-y-2 py-3" data-task={a.area}>
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="font-medium">
+                        {a.workPackage} · {a.area}
+                      </p>
+                      <span className="text-sm text-muted-foreground">
+                        {a.plannedStart ? `${fmtDate(format, new Date(`${a.plannedStart}T00:00:00Z`))} – ${a.plannedEnd ? fmtDate(format, new Date(`${a.plannedEnd}T00:00:00Z`)) : ""}` : "–"}
+                      </span>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      {a.site} · {a.plan} · {a.progressPct} %
+                    </p>
+                    {a.doneReportedAt ? (
+                      <p className="text-sm text-emerald-800">{ts("reportedDoneAt", { at: fmtDateTime(format, a.doneReportedAt) })}</p>
+                    ) : (
+                      <div className="flex flex-wrap items-start gap-2">
+                        {!a.acceptedAt ? (
+                          <ActionButton action={acceptTaskAction.bind(null, companySlug, a.id)} variant="default">
+                            {ts("accept")}
+                          </ActionButton>
+                        ) : (
+                          <span className="text-sm text-muted-foreground">{ts("acceptedAt", { at: fmtDateTime(format, a.acceptedAt) })}</span>
+                        )}
+                        <ActionForm action={reportTaskDoneAction.bind(null, companySlug, a.id)} className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+                          <TextField name="note" label={ts("doneNote")} className="min-w-48 flex-1" />
+                          <SubmitButton variant="outline">{ts("reportDone")}</SubmitButton>
+                        </ActionForm>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
           </Section>
         )}

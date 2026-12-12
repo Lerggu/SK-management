@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { Button } from "@/ui/components/button";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Mic, Send, Square, X } from "lucide-react";
@@ -117,7 +118,15 @@ export function AssistantChat({
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       {!available && <p className="rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-900">{t("unavailable")}</p>}
       <div className="space-y-3" data-testid="assistant-messages" aria-live="polite">
-        {messages.length === 0 && <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{t("examples")}</p>}
+        {messages.length === 0 && (
+          <div className="space-y-3 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+            <p>{t("examples")}</p>
+            {/* Guided project set-up (ADR 0031 phase 2): the assistant leads step by step. */}
+            <Button type="button" variant="outline" className="w-full sm:w-auto" disabled={pending || !available} onClick={() => submit(t("setupStart"))} data-testid="assistant-setup">
+              {t("setupButton")}
+            </Button>
+          </div>
+        )}
         {messages.map((m, i) => (
           <div key={i} className={cn("max-w-[85%] rounded-2xl px-4 py-2 text-sm", m.role === "user" ? "ml-auto bg-primary text-primary-foreground" : "bg-muted")} data-role={m.role}>
             {m.text}

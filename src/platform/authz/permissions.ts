@@ -69,6 +69,12 @@ export const PERMISSIONS = {
   "material.view": { category: "material", sensitive: false, description: "View material batches, cable drums and QR labels" },
   "material.manage": { category: "material", sensitive: false, description: "Register and move material batches, cable drums and record cable pulls" },
 
+  // Warehouse orders from the customer's warehouse (ADR 0038). No prices.
+  "warehouse.view": { category: "warehouse", sensitive: false, description: "View the project's warehouses, stock balances and warehouse orders" },
+  "warehouse.order": { category: "warehouse", sensitive: false, description: "Create and submit warehouse orders and acknowledge their receipt on site" },
+  "warehouse.approve": { category: "warehouse", sensitive: false, description: "Approve or reject submitted warehouse orders (logistics manager)" },
+  "warehouse.manage": { category: "warehouse", sensitive: false, description: "Set up warehouses and items, record stock and act for the warehouse when it does not use the system" },
+
   // V6 — commercial (prices, margins and billing are sensitive)
   "crm.view": { category: "commercial", sensitive: false, description: "View customers, contacts and the sales pipeline" },
   "crm.manage": { category: "commercial", sensitive: false, description: "Manage customers, contacts and opportunities" },
@@ -92,6 +98,7 @@ export const PERMISSIONS = {
   "permit.approve": { category: "hse", sensitive: false, description: "Approve or reject permits to work" },
   "portal.client": { category: "portal", sensitive: false, description: "Use the client portal" },
   "portal.subcontractor": { category: "portal", sensitive: false, description: "Use the subcontractor portal" },
+  "portal.warehouse": { category: "portal", sensitive: false, description: "Customer's warehouse: confirm and ship warehouse orders and keep the warehouse's stock" },
   "variation.client_approve": { category: "portal", sensitive: false, description: "Approve or reject variations on behalf of the client" },
 
   // V8 — AI project controller (sends project data the user can see to the AI provider)
@@ -117,7 +124,7 @@ export function isPermissionKey(value: string): value is PermissionKey {
  * on the client's behalf — and permission resolution drops them for members
  * without an external role.
  */
-export const EXTERNAL_ONLY_PERMISSIONS: ReadonlySet<PermissionKey> = new Set(["portal.client", "portal.subcontractor", "variation.client_approve"]);
+export const EXTERNAL_ONLY_PERMISSIONS: ReadonlySet<PermissionKey> = new Set(["portal.client", "portal.subcontractor", "portal.warehouse", "variation.client_approve"]);
 
 /** Marketing automation (ADR 0032). */
 export const MARKETING_PERMISSIONS: ReadonlySet<PermissionKey> = new Set(["marketing.view", "marketing.manage", "marketing.approve"]);
@@ -170,7 +177,8 @@ export type RoleTemplateKey =
   | "CLIENT"
   | "LIFTING_SUPERVISOR"
   | "CLIENT_APPROVER"
-  | "HR_ADMIN";
+  | "HR_ADMIN"
+  | "CUSTOMER_WAREHOUSE";
 
 export interface RoleTemplate {
   key: RoleTemplateKey;
@@ -243,6 +251,10 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
       "lift.plan.approve",
       "material.view",
       "material.manage",
+      "warehouse.view",
+      "warehouse.order",
+      "warehouse.approve",
+      "warehouse.manage",
       "crm.view",
       "crm.manage",
       "commercial.view",
@@ -298,6 +310,9 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
       "booking.manage",
       "lift.request",
       "material.view",
+      "warehouse.view",
+      "warehouse.order",
+      "warehouse.manage",
       "crm.view",
       "crm.manage",
       "commercial.view",
@@ -344,6 +359,8 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
       "lift.plan.manage",
       "material.view",
       "material.manage",
+      "warehouse.view",
+      "warehouse.order",
       "hse.view",
       "hse.create",
       "hse.manage",
@@ -358,14 +375,14 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
     name: { fi: "Työnjohtaja", en: "Supervisor" },
     projectAccess: "ASSIGNED",
     external: false,
-    permissions: P("project.view", "employee.view", "equipment.view", "documents.view", "documents.manage", "timesheet.submit", "timesheet.manage", "diary.view", "diary.manage", "diary.sign", "takt.view", "takt.progress.update", "logistics.view", "logistics.request", "delivery.manage", "lift.request", "material.view", "material.manage", "hse.view", "hse.create", "rotation.view", "assistant.use"),
+    permissions: P("project.view", "employee.view", "equipment.view", "documents.view", "documents.manage", "timesheet.submit", "timesheet.manage", "diary.view", "diary.manage", "diary.sign", "takt.view", "takt.progress.update", "logistics.view", "logistics.request", "delivery.manage", "lift.request", "material.view", "material.manage", "warehouse.view", "warehouse.order", "hse.view", "hse.create", "rotation.view", "assistant.use"),
   },
   {
     key: "LOGISTICS_COORDINATOR",
     name: { fi: "Logistiikkakoordinaattori", en: "Logistics Coordinator" },
     projectAccess: "ASSIGNED",
     external: false,
-    permissions: P("project.view", "employee.view", "equipment.view", "equipment.manage", "documents.view", "timesheet.submit", "diary.view", "takt.view", "logistics.view", "logistics.request", "logistics.approve", "booking.manage", "delivery.manage", "lift.request", "lift.plan.manage", "material.view", "material.manage", "hse.view", "hse.create", "ai.use", "rotation.view"),
+    permissions: P("project.view", "employee.view", "equipment.view", "equipment.manage", "documents.view", "timesheet.submit", "diary.view", "takt.view", "logistics.view", "logistics.request", "logistics.approve", "booking.manage", "delivery.manage", "lift.request", "lift.plan.manage", "material.view", "material.manage", "warehouse.view", "warehouse.order", "warehouse.approve", "warehouse.manage", "hse.view", "hse.create", "ai.use", "rotation.view"),
   },
   {
     key: "HSE",
@@ -419,6 +436,16 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
     projectAccess: "ASSIGNED",
     external: false,
     permissions: P("employee.view", "employee.manage", "team.manage", "hr.view", "hr.manage", "equipment.view", "rotation.view", "rotation.manage", "employee.pid.manage", "timesheet.export"),
+  },
+  {
+    // Warehouse orders (ADR 0038, owner 2026-12-11): the customer's warehouse
+    // staff confirm and ship orders and keep the stock. Assigned as a project
+    // role; no documents, money or company-wide data.
+    key: "CUSTOMER_WAREHOUSE",
+    name: { fi: "Asiakkaan varasto", en: "Customer warehouse" },
+    projectAccess: "ASSIGNED",
+    external: true,
+    permissions: P("project.view", "warehouse.view", "portal.warehouse"),
   },
 ];
 

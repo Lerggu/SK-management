@@ -38,6 +38,7 @@ import { hseInspectionService, riskAssessmentService, toolboxTalkService, workPe
 import { scheduleSummaryService } from "@/modules/takt/summary.service";
 import { aiProjectControllerService } from "@/modules/ai/service";
 import { portalService } from "@/modules/portal/service";
+import { warehouseItemService, warehouseOrderService, warehouseService } from "@/modules/warehouse/service";
 import { createMember, createTenant, textFile, uniq, type Tenant } from "../helpers/fixtures";
 
 type Outcome = "✓" | "F" | "N";
@@ -82,6 +83,7 @@ interface Fixture {
     requestedPermitId: () => Promise<string>;
     pendingApproval: () => Promise<{ id: string; contentSha256: string }>;
   };
+  wh: { warehouseId: string; itemId: string; order: (until: "SUBMITTED" | "APPROVED" | "SHIPPED") => Promise<{ id: string; lineId: string }> };
 }
 
 let dayCounter = 0;
@@ -194,6 +196,19 @@ const ACTIONS: Record<string, Action> = {
     const a = await f.v7.pendingApproval();
     return clientApprovalService.decide(c, a.id, { decision: "APPROVED", contentSha256: a.contentSha256 });
   },
+  // Warehouse orders (ADR 0038)
+  "view warehouse": (c, f) => warehouseService.get(c, f.wh.warehouseId),
+  "order from warehouse": (c, f) => warehouseOrderService.create(c, { siteId: f.siteId, warehouseId: f.wh.warehouseId, lines: [{ itemId: f.wh.itemId, quantity: "1" }] }),
+  "approve warehouse order": async (c, f) => warehouseOrderService.approve(c, (await f.wh.order("SUBMITTED")).id),
+  "confirm warehouse order": async (c, f) => {
+    const o = await f.wh.order("APPROVED");
+    return warehouseOrderService.confirm(c, o.id, { deliveryDate: "2026-12-20", lines: [{ lineId: o.lineId, quantity: "1" }] });
+  },
+  "receive warehouse order": async (c, f) => {
+    const o = await f.wh.order("SHIPPED");
+    return warehouseOrderService.receive(c, o.id, { lines: [{ lineId: o.lineId, quantity: "1" }] });
+  },
+  "keep warehouse stock": (c, f) => warehouseItemService.recordMovement(c, f.wh.itemId, { kind: "RECEIPT", quantity: "1" }),
   // V8
   "open AI project controller": (c, f) => aiProjectControllerService.overview(c, f.projectId),
   "run AI project review": (c, f) => aiProjectControllerService.review(c, f.projectId),
@@ -288,6 +303,13 @@ const MATRIX: Record<keyof typeof ACTIONS, Outcome[]> = {
   "portal schedule":         ["✓", "✓", "✓", "✓", "✓", "✓", "✓", "✓", "✓", "✓", "✓", "✓"],
   "portal HSE figures":      ["✓", "✓", "✓", "✓", "✓", "✓", "✓", "✓", "N", "✓", "✓", "✓"],
   "approve variation in portal":["N", "N", "N", "N", "N", "N", "N", "N", "N", "F", "N", "✓"],
+  // Warehouse orders (ADR 0038): the logistics manager approves; acting for the warehouse needs warehouse.manage (or the external role)
+  "view warehouse":          ["✓", "✓", "✓", "✓", "✓", "✓", "N", "N", "N", "N", "N", "N"],
+  "order from warehouse":    ["✓", "✓", "✓", "✓", "✓", "✓", "N", "N", "N", "N", "N", "N"],
+  "approve warehouse order": ["✓", "✓", "F", "F", "F", "✓", "N", "N", "N", "N", "N", "N"],
+  "confirm warehouse order": ["✓", "✓", "✓", "F", "F", "✓", "N", "N", "N", "N", "N", "N"],
+  "receive warehouse order": ["✓", "✓", "✓", "✓", "✓", "✓", "N", "N", "N", "N", "N", "N"],
+  "keep warehouse stock":    ["✓", "✓", "✓", "F", "F", "✓", "N", "N", "N", "N", "N", "N"],
   // V8 — AI project controller (ai.use); never for external roles
   // Production control phase 4 — the site manager and logistics coordinator use AI too
   "open AI project controller":["✓", "✓", "✓", "✓", "F", "✓", "F", "F", "F", "F", "F", "F"],
@@ -337,6 +359,7 @@ beforeAll(async () => {
       requestedPermitId: async () => "",
       pendingApproval: async () => ({ id: "", contentSha256: "" }),
     },
+    wh: { warehouseId: "", itemId: "", order: async () => ({ id: "", lineId: "" }) },
   };
   const site = await sites.create(t.ownerCtx, project.id, { name: "Matrix site" });
   const report = await diaryService.open(t.ownerCtx, { siteId: site.id, date: "2026-02-01" });
@@ -441,6 +464,26 @@ beforeAll(async () => {
       const id = await f.v6.reviewVariationId();
       await variationService.approveInternal(approver, id, { decision: "APPROVE" });
       return db.variationClientApproval.findFirstOrThrow({ where: { variationId: id, decision: "PENDING" }, select: { id: true, contentSha256: true } });
+    },
+  };
+  // Warehouse orders (ADR 0038)
+  const wh = await warehouseService.create(t.ownerCtx, { projectId: project.id, name: "Matrix warehouse" });
+  const whItem = await warehouseItemService.create(t.ownerCtx, wh.id, { code: "M-1", name: "Matrix item", unit: "kpl" });
+  await warehouseItemService.recordMovement(t.ownerCtx, whItem.id, { kind: "RECEIPT", quantity: "1000" });
+  f.wh = {
+    warehouseId: wh.id,
+    itemId: whItem.id,
+    order: async (until) => {
+      const o = t.ownerCtx;
+      const { id } = await warehouseOrderService.create(o, { siteId: f.siteId, warehouseId: wh.id, lines: [{ itemId: whItem.id, quantity: "1" }] });
+      const lineId = (await warehouseOrderService.get(o, id)).lines[0].id;
+      await warehouseOrderService.submit(o, id);
+      if (until === "SUBMITTED") return { id, lineId };
+      await warehouseOrderService.approve(o, id);
+      if (until === "APPROVED") return { id, lineId };
+      await warehouseOrderService.confirm(o, id, { deliveryDate: "2026-12-20", lines: [{ lineId, quantity: "1" }] });
+      await warehouseOrderService.ship(o, id, { lines: [{ lineId, quantity: "1" }] });
+      return { id, lineId };
     },
   };
   for (const role of ROLES) {
