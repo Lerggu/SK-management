@@ -11,6 +11,7 @@ import {
 } from "@/ui/components/form";
 import { EmptyState, PageHeader, Section } from "@/ui/components/page";
 import { StatusBadge } from "@/ui/components/status-badge";
+import { AutoRefresh } from "@/ui/components/auto-refresh";
 import { fmtDateTime, fmtMoney } from "@/ui/format";
 import { cn } from "@/ui/lib/utils";
 import { loadOr404, requireCompanyContext } from "@/app/_lib/context";
@@ -160,6 +161,23 @@ export default async function AiControllerPage({
             </div>
           )}
         </Section>
+
+        {o.jobs.length > 0 && (
+          <Section title={t("jobs")}>
+            <AutoRefresh active={o.jobs.some((j) => j.status === "QUEUED" || j.status === "RUNNING")} />
+            <ul className="space-y-2" data-testid="ai-jobs">
+              {o.jobs.map((j) => (
+                <li key={j.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm" data-job={j.status}>
+                  {j.status === "FAILED" ? <StatusBadge status="REJECTED" label={t("jobFailed")} /> : <span className="inline-block size-3 animate-pulse rounded-full bg-primary" aria-hidden />}
+                  <span className="font-medium">{j.kind === "REVIEW" ? t("runKinds.REVIEW") : j.question}</span>
+                  <span className="text-muted-foreground">
+                    {j.status === "FAILED" ? runError(j.error) : t("jobRunning")} · {fmtDateTime(format, j.createdAt)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
 
         <Section title={t("recommendations")}>
           {open.length === 0 ? (

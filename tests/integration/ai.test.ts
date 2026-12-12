@@ -10,7 +10,7 @@ import { ForbiddenError, ValidationError } from "@/platform/errors";
 import type { PermissionKey, RequestContext } from "@/platform/authz";
 import { FakeAiProvider, setAiProviderForTests } from "@/platform/ai";
 import { estimateCostUsd } from "@/platform/ai/anthropic";
-import { aiProjectControllerService, monthStart } from "@/modules/ai/service";
+import { aiProjectControllerService, drainAiJobs, monthStart } from "@/modules/ai/service";
 import { projectService, siteService } from "@/modules/projects/service";
 import { employeeService } from "@/modules/workforce/service";
 import { variationService } from "@/modules/commercial/project.service";
@@ -198,5 +198,47 @@ describe("Claude adapter cost estimate", () => {
     const usage = { inputTokens: 1_000_000, outputTokens: 100_000, cacheReadTokens: 1_000_000, cacheWriteTokens: 0 };
     expect(estimateCostUsd("claude-opus-5-5", usage)).toBeCloseTo(4 + 2 + 0.2, 6);
     expect(estimateCostUsd("some-fallback-model", usage)).toBeCloseTo(6.2, 6);
+  });
+});
+
+describe("background queue", () => {
+  it("queues a review and answers at once; the run finishes in the background", async () => {
+    let open!: () => void;
+    useFake({ gate: new Promise<void>((r) => (open = r)) });
+    const runsBefore = await db.aiRun.count({ where: { companyId: t.companyId, projectId } });
+    const { jobId, joined } = await aiProjectControllerService.startReview(t.ownerCtx, projectId);
+    expect(joined).toBe(false);
+    // Still running: the page shows the job, and a second click joins it.
+    const during = await aiProjectControllerService.overview(t.ownerCtx, projectId);
+    expect(during.jobs.map((j) => [j.id, j.status])).toEqual([[jobId, "RUNNING"]]);
+    expect(await aiProjectControllerService.startReview(t.ownerCtx, projectId)).toEqual({ jobId, joined: true });
+    open();
+    await drainAiJobs();
+    const job = await db.aiJob.findUniqueOrThrow({ where: { id: jobId } });
+    expect(job.status).toBe("DONE");
+    expect(await db.aiRun.count({ where: { companyId: t.companyId, projectId } })).toBe(runsBefore + 1);
+    const after = await aiProjectControllerService.overview(t.ownerCtx, projectId);
+    expect(after.jobs).toEqual([]);
+    expect(after.runs[0].id).toBe(job.runId);
+  });
+
+  it("a question runs in the background too; a failure is kept on the job", async () => {
+    useFake();
+    await aiProjectControllerService.startAsk(t.ownerCtx, projectId, { question: "Mikä on suurin riski?" });
+    await drainAiJobs();
+    expect((await aiProjectControllerService.overview(t.ownerCtx, projectId)).runs[0].question).toBe("Mikä on suurin riski?");
+    await expect(aiProjectControllerService.startAsk(t.ownerCtx, projectId, { question: "" })).rejects.toBeInstanceOf(ValidationError);
+    useFake({ fail: "boom" });
+    const { jobId } = await aiProjectControllerService.startReview(t.ownerCtx, projectId);
+    await drainAiJobs();
+    // A provider failure is a stored FAILED run, so the job itself is done.
+    expect((await db.aiJob.findUniqueOrThrow({ where: { id: jobId } })).status).toBe("DONE");
+  });
+
+  it("needs ai.use; a job cut short by a restart is closed as failed", async () => {
+    await expect(aiProjectControllerService.startReview(await createMember(t, "EMPLOYEE", [{ projectId }]), projectId)).rejects.toBeInstanceOf(ForbiddenError);
+    const stale = await db.aiJob.create({ data: { companyId: t.companyId, projectId, requestedById: t.ownerCtx.user.id, kind: "QUESTION", question: "Vanha", status: "RUNNING", createdAt: new Date(Date.now() - 20 * 60_000) } });
+    const o = await aiProjectControllerService.overview(t.ownerCtx, projectId);
+    expect(o.jobs.find((j) => j.id === stale.id)).toMatchObject({ status: "FAILED", error: "ai.errors.jobInterrupted" });
   });
 });

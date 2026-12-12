@@ -229,6 +229,7 @@ model Company {
   warehouseOrders        WarehouseOrder[]
   warehouseOrderLines    WarehouseOrderLine[]
   subcontractors         Subcontractor[]
+  aiJobs                 AiJob[]
 
   @@index([organizationId])
   @@map("companies")
@@ -521,6 +522,7 @@ model Project {
   clientApprovals   VariationClientApproval[]
   aiRuns            AiRun[]
   aiRecommendations AiRecommendation[]
+  aiJobs            AiJob[]
   warehouses        Warehouse[]
 
   @@unique([companyId, id])
@@ -3048,6 +3050,7 @@ model AiRun {
   project          Project?           @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: Restrict)
   logisticsRequest LogisticsRequest?  @relation(fields: [companyId, logisticsRequestId], references: [companyId, id], onDelete: Restrict)
   recommendations  AiRecommendation[]
+  jobs             AiJob[]
 
   @@unique([companyId, id])
   @@index([companyId, createdAt])
@@ -4660,4 +4663,37 @@ model Subcontractor {
   @@unique([companyId, id])
   @@index([companyId, archivedAt])
   @@map("subcontractors")
+}
+
+enum AiJobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// Background queue of AI project controller runs (V8 §5 follow-up, 2026-12-12):
+/// a request is queued and answered at once, the run itself finishes in the
+/// background and is stored in the append-only `ai_runs`.
+model AiJob {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  companyId     String      @map("company_id") @db.Uuid
+  projectId     String      @map("project_id") @db.Uuid
+  requestedById String      @map("requested_by") @db.Uuid
+  kind          AiRunKind
+  question      String?
+  status        AiJobStatus @default(QUEUED)
+  runId         String?     @map("run_id") @db.Uuid
+  error         String?
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  startedAt     DateTime?   @map("started_at") @db.Timestamptz(6)
+  finishedAt    DateTime?   @map("finished_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  project Project @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: Restrict)
+  run     AiRun?  @relation(fields: [companyId, runId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, projectId, createdAt])
+  @@map("ai_jobs")
 }
