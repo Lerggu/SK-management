@@ -381,7 +381,11 @@ async function main() {
   ];
   const wagonIds: Record<string, string> = {};
   for (const w of wagons) wagonIds[w.code] = (await taktStructureService.createWorkPackage(pmCtx, ndc.id, { ...w, defaultDurationCycles: "1" })).id;
-  const taktPlan = await taktPlanService.create(pmCtx, { siteId: hallA.id, name: "Data Hall A – sähkötahti", startDate: isoDateString(lastMonday) });
+  // The 15-day train runs Monday of last week to Friday of this week; at the
+  // weekend it starts this Monday instead, so the demo is always mid-train.
+  const weekend = [0, 6].includes(today.getUTCDay());
+  const taktStart = weekend ? weekStart(today) : lastMonday;
+  const taktPlan = await taktPlanService.create(pmCtx, { siteId: hallA.id, name: "Data Hall A – sähkötahti", startDate: isoDateString(taktStart) });
   const v1 = (await taktPlanService.board(pmCtx, taktPlan.id)).selected!;
   await taktPlanService.generateTrain(pmCtx, v1.id, { startCycle: 0, bufferCycles: 0 });
   await taktPlanService.propose(pmCtx, v1.id);

@@ -2557,9 +2557,14 @@
       "budgetExhausted": "The monthly AI cap has been used.",
       "alreadyDecided": "The recommendation has already been decided.",
       "invalidResult": "The AI returned an invalid answer.",
-      "failed": "The AI run failed."
+      "failed": "The AI run failed.",
+      "jobInterrupted": "The run was cut short (the server restarted). Start it again.",
+      "jobFailed": "The run failed. Try again."
     },
-    "findings": "Findings ({count})"
+    "findings": "Findings ({count})",
+    "jobs": "Runs in progress",
+    "jobRunning": "The AI is working… the page updates when the result is ready. You can leave the page meanwhile.",
+    "jobFailed": "Interrupted"
   },
   "hr": {
     "tabs": {

@@ -95,7 +95,7 @@ Oikeuksia on nyt 59. Uudet enumit: `AiRunKind`, `AiRunStatus`, `AiSeverity` ja `
    - Arvio laadusta: havainnot ovat konkreettisia, perustuvat työkalujen palauttamiin lukuihin, ja jokaisella on lähdeviitteet. Tyypit (fakta/ennuste/suositus) on eroteltu oikein, ja suositukset ovat toimenpiteitä. Malli huomasi myös itse, että kustannusennuste (EAC 395 k€ vs. budjetti 660 k€) näyttää epäuskottavan hyvältä, ja suositteli ETC:n tarkistamista; tämä on hyvä kriittinen havainto. Pieniä puutteita: valmiusaste 58 % ei vastaa suoraan lukua 15/30 (todennäköisesti painotettu luku, mutta tätä ei selitetty), ja yhden turvallisuushavainnon lähteeksi on merkitty myös `lookahead_shortages`. Promptin hienosäätö ei ole välttämätöntä.
 2. ~~**Kuukausikaton tarkistus ei ole sarjallistettu.**~~ Korjattu 2026-11-25 (ADR 0035): ajo varaa osan katosta ennen tarjoajan kutsua, ja varaukset sarjallistetaan yrityskohtaisella lukolla. Yksittäinen ajo voi silti maksaa varausta (0,30 €) enemmän.
 3. **Kustannus on arvio** listahinnoista ja kiinteästä USD/EUR-kertoimesta. Tarkka laskutus näkyy Anthropicin konsolissa.
-4. **Ajo on synkroninen.** Katsaus kestää noin 10–60 sekuntia, ja sivu odottaa sen ajan; taustajonoa ei ole.
+4. **Ajo oli synkroninen.** Korjattu 2026-12-12: katsaus ja kysymys menevät taustajonoon (`ai_jobs`), ja sivu päivittyy itsestään, kun tulos on valmis.
 5. **Rajattu laajuus.** AI-logistiikkaohjaaja (§27) ja resurssioptimointi on rajattu pois omistajan päätöksellä. Myöskään tekoälylle ei ole REST-rajapintaa (`/api/v1`).
 
 ## 6. Järjestelmän ajaminen

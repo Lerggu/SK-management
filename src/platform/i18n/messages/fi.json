@@ -2557,9 +2557,14 @@
       "budgetExhausted": "Kuukauden tekoälykatto on käytetty.",
       "alreadyDecided": "Suositus on jo käsitelty.",
       "invalidResult": "Tekoäly palautti virheellisen vastauksen.",
-      "failed": "Tekoälyajo epäonnistui."
+      "failed": "Tekoälyajo epäonnistui.",
+      "jobInterrupted": "Ajo keskeytyi (palvelin käynnistyi uudelleen). Käynnistä se uudelleen.",
+      "jobFailed": "Ajo epäonnistui. Yritä uudelleen."
     },
-    "findings": "Havainnot ({count})"
+    "findings": "Havainnot ({count})",
+    "jobs": "Käynnissä olevat ajot",
+    "jobRunning": "Tekoäly käsittelee… sivu päivittyy, kun tulos on valmis. Voit siirtyä muualle sillä välin.",
+    "jobFailed": "Keskeytyi"
   },
   "hr": {
     "tabs": {

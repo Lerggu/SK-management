@@ -1,5 +1,5 @@
 import { Prisma, type Tx } from "@/platform/db";
-import { readClient, runInTransaction } from "@/platform/db";
+import { currentTenantScope, isUniqueViolation, readClient, runInTransaction, withTenantScope } from "@/platform/db";
 import { writeAudit } from "@/platform/audit";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/platform/errors";
 import { parseInput } from "@/platform/http/validation";
@@ -186,6 +186,68 @@ async function persist(
   });
 }
 
+// ── Background queue (2026-12-12) ────────────────────────────────────
+/** A job still open after this long was cut short (e.g. the server restarted). */
+const STALE_JOB_MINUTES = 15;
+const inFlight = new Set<Promise<void>>();
+
+/** Waits until the background jobs started by this process have finished (tests, shutdown). */
+export async function drainAiJobs(): Promise<void> {
+  while (inFlight.size) await Promise.allSettled([...inFlight]);
+}
+
+/** Queues a review or question and starts it in the background; returns at once. */
+async function enqueue(ctx: RequestContext, projectId: string, kind: "REVIEW" | "QUESTION", question: string | null) {
+  const repo = new AiRepo(readClient(), ctx.company.id);
+  const project = await projectOr404(repo, projectId);
+  requireProjectPermission(ctx, project.id, "ai.use");
+  if (!getAiProvider()) throw new ValidationError({ _form: ["ai.errors.unavailable"] }, "AI provider not configured");
+  const db = readClient();
+  let jobId: string;
+  try {
+    jobId = (await db.aiJob.create({ data: { companyId: ctx.company.id, projectId: project.id, requestedById: ctx.user.id, kind, question } })).id;
+  } catch (e) {
+    // A second click joins the review that is already running.
+    if (!(isUniqueViolation(e) || (e instanceof Error && e.message.includes("ai_jobs_one_open_review")))) throw e;
+    const open = await db.aiJob.findFirstOrThrow({ where: { companyId: ctx.company.id, projectId: project.id, kind: "REVIEW", status: { in: ["QUEUED", "RUNNING"] } } });
+    return { jobId: open.id, joined: true };
+  }
+  const scope = currentTenantScope();
+  const job = (scope ? withTenantScope(scope, () => runJob(ctx, jobId, project.id, kind, question)) : runJob(ctx, jobId, project.id, kind, question)).finally(() => inFlight.delete(job));
+  inFlight.add(job);
+  return { jobId, joined: false };
+}
+
+async function runJob(ctx: RequestContext, jobId: string, projectId: string, kind: "REVIEW" | "QUESTION", question: string | null) {
+  const db = readClient();
+  const where = { id: jobId, companyId: ctx.company.id };
+  try {
+    await db.aiJob.update({ where, data: { status: "RUNNING", startedAt: new Date() } });
+    const run = await execute(ctx, projectId, kind, question);
+    await db.aiJob.update({ where, data: { status: "DONE", runId: run.id, finishedAt: new Date() } });
+  } catch (e) {
+    const key = e instanceof ValidationError ? (Object.values(e.fieldErrors).flat()[0] ?? "ai.errors.jobFailed") : "ai.errors.jobFailed";
+    if (!(e instanceof ValidationError)) console.error("AI job failed", { jobId, error: e instanceof Error ? e.message : e });
+    await db.aiJob.update({ where, data: { status: "FAILED", error: key, finishedAt: new Date() } }).catch(() => undefined);
+  }
+}
+
+/** Open and recently failed jobs of a project; jobs cut short by a restart are closed as failed. */
+async function projectJobs(ctx: RequestContext, projectId: string) {
+  const db = readClient();
+  const stale = new Date(Date.now() - STALE_JOB_MINUTES * 60_000);
+  await db.aiJob.updateMany({
+    where: { companyId: ctx.company.id, projectId, status: { in: ["QUEUED", "RUNNING"] }, createdAt: { lt: stale } },
+    data: { status: "FAILED", error: "ai.errors.jobInterrupted", finishedAt: new Date() },
+  });
+  const rows = await db.aiJob.findMany({
+    where: { companyId: ctx.company.id, projectId, OR: [{ status: { in: ["QUEUED", "RUNNING"] } }, { status: "FAILED", finishedAt: { gt: new Date(Date.now() - 60 * 60_000) } }] },
+    orderBy: { createdAt: "desc" },
+    take: 10,
+  });
+  return rows.map((j) => ({ id: j.id, kind: j.kind, question: j.question, status: j.status, error: j.error, createdAt: j.createdAt, mine: j.requestedById === ctx.user.id }));
+}
+
 type RunRow = Awaited<ReturnType<AiRepo["listRuns"]>>[number];
 
 /** Runs of other shapes (e.g. production staffing suggestions) show their summary only. */
@@ -222,7 +284,7 @@ export const aiProjectControllerService = {
     const project = await projectOr404(repo, projectId);
     requireProjectPermission(ctx, project.id, "ai.use");
     const provider = getAiProvider();
-    const [budget, runs, recommendations] = await Promise.all([budgetStatus(repo), repo.listRuns(project.id), repo.listRecommendations(project.id)]);
+    const [budget, runs, recommendations, jobs] = await Promise.all([budgetStatus(repo), repo.listRuns(project.id), repo.listRecommendations(project.id), projectJobs(ctx, project.id)]);
     return {
       project,
       provider: provider ? { name: provider.name, model: provider.model } : null,
@@ -230,6 +292,7 @@ export const aiProjectControllerService = {
       canManageBudget: hasPermission(ctx, "company.manage"),
       tools: toolsFor(ctx, project.id).map((t) => t.name),
       runs: runs.map(mapRun),
+      jobs,
       recommendations: recommendations.map((r) => ({
         id: r.id,
         runId: r.runId,
@@ -254,6 +317,17 @@ export const aiProjectControllerService = {
   async ask(ctx: RequestContext, projectId: string, input: AskInput) {
     const { question } = parseInput(askSchema, input);
     return execute(ctx, projectId, "QUESTION", question);
+  },
+
+  /** Queues a project review; the run finishes in the background (the page refreshes until it is done). */
+  async startReview(ctx: RequestContext, projectId: string) {
+    return enqueue(ctx, projectId, "REVIEW", null);
+  },
+
+  /** Queues a question about the project; answered in the background. */
+  async startAsk(ctx: RequestContext, projectId: string, input: AskInput) {
+    const { question } = parseInput(askSchema, input);
+    return enqueue(ctx, projectId, "QUESTION", question);
   },
 
   /** Accept or dismiss a recommendation, once. */

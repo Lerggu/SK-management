@@ -11,14 +11,14 @@ const done = (r: ActionState): ActionState => (r.ok ? { ok: true } : r);
 
 export async function reviewAction(slug: string, projectId: string): Promise<ActionState> {
   const ctx = await requireCompanyContext(slug);
-  const r = await runAction(null, () => aiProjectControllerService.review(ctx, projectId).then(() => undefined));
+  const r = await runAction(null, () => aiProjectControllerService.startReview(ctx, projectId).then(() => undefined));
   refresh(slug, projectId);
   return done(r);
 }
 
 export async function askAction(slug: string, projectId: string, _: ActionState | null, formData: FormData): Promise<ActionState> {
   const ctx = await requireCompanyContext(slug);
-  const r = await runAction(formData, () => aiProjectControllerService.ask(ctx, projectId, formInput<AskInput>(formData)).then(() => undefined));
+  const r = await runAction(formData, () => aiProjectControllerService.startAsk(ctx, projectId, formInput<AskInput>(formData)).then(() => undefined));
   refresh(slug, projectId);
   return done(r);
 }

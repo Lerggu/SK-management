@@ -1197,6 +1197,11 @@ const cases: Record<string, Case> = {
   "aiProjectController.overview": () => expectNotFound(aiProjectControllerService.overview(w.bCtx, w.ids.project)),
   "aiProjectController.review": () => expectNotFound(aiProjectControllerService.review(w.bCtx, w.ids.project)),
   "aiProjectController.ask": () => expectNotFound(aiProjectControllerService.ask(w.bCtx, w.ids.project, { question: "What is the margin?" })),
+  "aiProjectController.startReview": async () => {
+    await expectNotFound(aiProjectControllerService.startReview(w.bCtx, w.ids.project));
+    expect(await db.aiJob.count({ where: { projectId: w.ids.project } })).toBe(0);
+  },
+  "aiProjectController.startAsk": () => expectNotFound(aiProjectControllerService.startAsk(w.bCtx, w.ids.project, { question: "What is the margin?" })),
   "aiProjectController.decideRecommendation": () => expectNotFound(aiProjectControllerService.decideRecommendation(w.bCtx, w.v8.recommendation, { decision: "ACCEPTED" })),
   "aiProjectController.setBudget": async () => {
     await aiProjectControllerService.setBudget(w.bCtx, { monthlyBudgetEur: "25" });
