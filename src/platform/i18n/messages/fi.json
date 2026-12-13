@@ -903,7 +903,8 @@
       "subcontractor_link_member": "Käyttäjä liitetty aliurakoitsijaan",
       "takt_activity_subcontractor": "Tehtävän aliurakoitsija vaihdettu",
       "takt_activity_sub_accept": "Aliurakoitsija kuittasi tehtävän",
-      "takt_activity_sub_done": "Aliurakoitsija ilmoitti tehtävän valmiiksi"
+      "takt_activity_sub_done": "Aliurakoitsija ilmoitti tehtävän valmiiksi",
+      "warehouse_order_gate_slot": "Varastotilauksen porttiaika varattu"
     }
   },
   "errors": {
@@ -4090,7 +4091,16 @@
     "hasOpenOrders": "Varastolla on avoimia tilauksia.",
     "itemHasStock": "Nimikkeellä on saldoa. Kirjaa saldo nollaan ennen arkistointia.",
     "itemOnOpenOrder": "Nimike on avoimella tilauksella.",
-    "createBatches": "Kirjaa saapuneet rivit työmaan materiaalieriksi"
+    "createBatches": "Kirjaa saapuneet rivit työmaan materiaalieriksi",
+    "gateSlot": "Porttiaika",
+    "gateSlotHint": "Varaa toimitukselle porttiaika vahvistetulle toimituspäivälle. Toimitus näkyy porttinäkymässä ja logistiikkataululla.",
+    "gate": "Portti",
+    "startTime": "Saapumisaika",
+    "slots": "Kesto (30 min jaksoja)",
+    "bookSlot": "Varaa porttiaika",
+    "slotBooked": "Porttiaika: {gate}, {at}",
+    "slotAlreadyBooked": "Tilaukselle on jo varattu porttiaika.",
+    "noGates": "Työmaalla ei ole portteja. Lisää portti logistiikan asetuksista."
   },
   "subcontractors": {
     "title": "Aliurakoitsijat",

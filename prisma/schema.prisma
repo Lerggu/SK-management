@@ -1822,6 +1822,8 @@ model Delivery {
   materialBatches MaterialBatch[]
   cableDrums      CableDrum[]
 
+  warehouseOrders WarehouseOrder[]
+
   @@unique([companyId, id])
   @@unique([companyId, siteId, id])
   @@index([companyId, siteId, slotStart])
@@ -4584,6 +4586,8 @@ model WarehouseOrder {
   decisionNote  String?              @map("decision_note")
   warehouseNote String?              @map("warehouse_note")
   receiptNote   String?              @map("receipt_note")
+  /// The gate slot booked for the delivery (ADR 0038 follow-up).
+  deliveryId    String?              @map("delivery_id") @db.Uuid
   submittedAt   DateTime?            @map("submitted_at") @db.Timestamptz(6)
   submittedById String?              @map("submitted_by") @db.Uuid
   approvedAt    DateTime?            @map("approved_at") @db.Timestamptz(6)
@@ -4604,6 +4608,7 @@ model WarehouseOrder {
   company   Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
   site      Site                 @relation(fields: [companyId, projectId, siteId], references: [companyId, projectId, id], onDelete: Restrict)
   warehouse Warehouse            @relation(fields: [companyId, projectId, warehouseId], references: [companyId, projectId, id], onDelete: Restrict)
+  delivery  Delivery?            @relation(fields: [companyId, siteId, deliveryId], references: [companyId, siteId, id], onDelete: Restrict)
   lines     WarehouseOrderLine[]
   movements WarehouseMovement[]
 

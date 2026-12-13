@@ -6,6 +6,7 @@ Varastotilauksilla työmaa tilaa nimikkeitä asiakkaan varastosta. Järjestelmä
 1. **Työmaa tilaa** (työnjohtaja, työmaapäällikkö): *Uusi tilaus* → työmaa, varasto, nimikkeet ja määrät, tarvittaessa "tarvitaan viimeistään" -päivä. Tilaus tallentuu luonnokseksi, jota voi muokata. *Lähetä hyväksyttäväksi*.
 2. **Logistiikkapäällikkö hyväksyy** (logistiikkakoordinaattori, projektijohtaja): tilaus näkyy etusivun *Odottaa päätöstäsi* -laatikossa. *Hyväksy*, tai *Hylkää* perustelun kanssa.
 3. **Varasto vahvistaa**: varasto merkitsee, kuinka paljon kustakin nimikkeestä toimitetaan (0 = ei toimiteta) ja toimituspäivän. Jos mitään ei voida toimittaa: *Ei voida toimittaa* ja syy.
+   Kun toimituspäivä on vahvistettu, logistiikkapäällikkö voi varata tilauksen sivulla **porttiajan**. Toimitus näkyy silloin porttinäkymässä ja logistiikkataululla.
 4. **Varasto toimittaa**: *Merkitse toimitetuksi*. Toimitetut määrät vähennetään varaston saldosta. Jos saldo ei riitä, järjestelmä ei hyväksy toimitusta.
 5. **Työmaa kuittaa vastaanoton**: kirjaa saapuneet määrät. Jos jotain puuttuu tai on vaurioitunut, kirjoita rivin huomautus. Vajaus näkyy tilauksessa.
 

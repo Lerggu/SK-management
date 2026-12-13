@@ -10,6 +10,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "@/platform/error
 import type { RequestContext } from "@/platform/authz";
 import { projectService, siteService } from "@/modules/projects/service";
 import { dashboardService } from "@/modules/companies/dashboard";
+import { logisticsLocationService } from "@/modules/logistics/logistics.service";
 import { warehouseItemService, warehouseOrderService, warehouseService } from "@/modules/warehouse/service";
 import { createMember, createTenant, uniq, type Tenant } from "../helpers/fixtures";
 
@@ -226,5 +227,32 @@ describe("receipt into material batches", () => {
       [`${code}-1`, "KH-300 Kaapelihylly 300", "3", "kpl", "RECEIVED"],
       [`${code}-2`, "MCMK-4x16 Kaapeli MCMK 4x16", "12.3", "m", "RECEIVED"],
     ]);
+  });
+});
+
+describe("gate slot", () => {
+  it("the logistics manager books the arrival of a confirmed order into the gate schedule", async () => {
+    const gate = await logisticsLocationService.create(logistics, { siteId, kind: "GATE", name: uniq("Portti"), opens: "06:00", closes: "18:00" });
+    const { id, code } = await warehouseOrderService.create(supervisor, { siteId, warehouseId, lines: [{ itemId: tray, quantity: "2" }] });
+    await warehouseOrderService.submit(supervisor, id);
+    await warehouseOrderService.approve(logistics, id);
+    // Not before the warehouse has confirmed a date.
+    await expect(warehouseOrderService.bookGateSlot(logistics, id, { gateId: gate.id, startTime: "08:00" })).rejects.toMatchObject({ fieldErrors: { _form: ["warehouse.wrongStatus"] } });
+    const [line] = (await warehouseOrderService.get(store, id)).lines;
+    await warehouseOrderService.confirm(store, id, { deliveryDate: "2027-01-12", lines: [{ lineId: line.id, quantity: "2" }] });
+    expect((await warehouseOrderService.get(logistics, id)).can.bookGateSlot).toBe(true);
+    expect((await warehouseOrderService.get(supervisor, id)).can.bookGateSlot).toBe(false);
+    await expect(warehouseOrderService.bookGateSlot(supervisor, id, { gateId: gate.id, startTime: "08:00" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(warehouseOrderService.bookGateSlot(store, id, { gateId: gate.id, startTime: "08:00" })).rejects.toBeInstanceOf(ForbiddenError);
+    // Gate hours are checked by the delivery service.
+    await expect(warehouseOrderService.bookGateSlot(logistics, id, { gateId: gate.id, startTime: "05:00" })).rejects.toBeInstanceOf(ValidationError);
+
+    const r = await warehouseOrderService.bookGateSlot(logistics, id, { gateId: gate.id, startTime: "8.00", slots: "2" });
+    const delivery = await db.delivery.findUniqueOrThrow({ where: { id: r.deliveryId } });
+    expect(delivery.material).toBe(`${code}: KH-300 2 kpl`);
+    expect(delivery.slotStart.toISOString()).toBe("2027-01-12T06:00:00.000Z"); // 08:00 Helsinki
+    const view = await warehouseOrderService.get(supervisor, id);
+    expect(view.delivery).toMatchObject({ id: r.deliveryId, gate: gate.name });
+    await expect(warehouseOrderService.bookGateSlot(logistics, id, { gateId: gate.id, startTime: "10:00" })).rejects.toMatchObject({ fieldErrors: { _form: ["warehouse.slotAlreadyBooked"] } });
   });
 });

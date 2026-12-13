@@ -47,6 +47,14 @@ test("order from the customer's warehouse through every step", async ({ browser 
   await store.getByTestId("ship-form").getByRole("button", { name: "Merkitse toimitetuksi" }).click();
   await expect(store.locator('[data-status="SHIPPED"]')).toBeVisible();
 
+  // The logistics manager books the arrival into the gate schedule (own time per viewport: they share the database).
+  await logistics.reload();
+  const slot = logistics.getByTestId("gate-slot-form");
+  await slot.getByLabel("Saapumisaika").fill(testInfo.project.name === "mobile" ? "10:00" : "08:00");
+  await slot.getByRole("button", { name: "Varaa porttiaika" }).click();
+  await expect(logistics.getByText("Porttiaika", { exact: true })).toBeVisible();
+  await expect(logistics.getByTestId("gate-slot-form")).toHaveCount(0);
+
   // 4. The site acknowledges: two brackets were damaged.
   await site.reload();
   const receive = site.getByTestId("receive-form");

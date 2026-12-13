@@ -1,6 +1,6 @@
 # SK Management — roadmap
 
-- Päivitetty: 2026-12-12
+- Päivitetty: 2026-12-13
 - Lähteet: versioraportit [`V1_REPORT.md`](V1_REPORT.md) … [`V8_REPORT.md`](V8_REPORT.md) ja päätöskirjaukset [`adr/`](adr/)
 
 Tämä on yhteenveto siitä, missä ollaan ja mihin ollaan menossa. Yksityiskohdat ja perustelut ovat linkitetyissä raporteissa ja ADR:issä. Päivitä tämä tiedosto aina, kun jokin vaihe valmistuu tai omistaja tekee uuden päätöksen.
@@ -67,7 +67,7 @@ Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jä
 - ✅ **Tekoälyajot taustajonoon** (2026-12-12): katsaus ja kysymys jonoon, sivu päivittyy itsestään, kun tulos on valmis (`ai_jobs`).
 - 💡 **Hilma-rajapinta:** nyt Hilman ja kantaverkkoyhtiöiden tiedot haetaan verkkohaulla; virallinen rajapinta voidaan lisätä avaimella ([0032](adr/0032-marketing-automation.md)).
 - 💡 **Markkinointivastausten seuranta:** vastaukset menevät myyjien postilaatikkoihin, ja myyjä merkitsee liidin tilan käsin ([0032](adr/0032-marketing-automation.md)).
-- 💡 **Varastotilausten jatko:** toimitus suoraan porttiaikatauluun, osatoimitukset ja vastaanoton valokuvat. Sähköposti-ilmoitukset ja vastaanotto materiaalieriksi on tehty 2026-12-11 ([0038](adr/0038-warehouse-orders.md)).
+- 💡 **Varastotilausten jatko:** osatoimitukset ja vastaanoton valokuvat. Sähköposti-ilmoitukset, vastaanotto materiaalieriksi (2026-12-11) ja porttiajan varaus (2026-12-13) on tehty ([0038](adr/0038-warehouse-orders.md)).
 - 💡 **Tekoälylle REST-rajapinta** (`/api/v1`) ([V8](V8_REPORT.md)).
 
 ## 3. Pelisäännöt

@@ -94,6 +94,7 @@ export class WarehouseRepo {
       include: {
         site: { select: { id: true, name: true, project: { select: { code: true, name: true } } } },
         warehouse: { select: { id: true, name: true, ownerName: true } },
+        delivery: { select: { id: true, slotStart: true, slotEnd: true, status: true, gate: { select: { name: true } } } },
         lines: { include: { item: { select: { id: true, code: true, name: true, unit: true, balance: true } } }, orderBy: { position: "asc" } },
       },
     });

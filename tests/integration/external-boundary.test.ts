@@ -249,6 +249,7 @@ const CALLS: Record<string, Call> = {
     const o = await whOrder("SHIPPED");
     return warehouseOrderService.receive(c, o.id, { lines: [{ lineId: o.lineId, quantity: "1" }] });
   }),
+  "warehouseOrder.bookGateSlot": w("warehouseOrder", async (c) => warehouseOrderService.bookGateSlot(c, (await whOrder("CONFIRMED")).id, { gateId: f.gate, startTime: "08:00" })),
   "warehouseOrder.cancel": w("warehouseOrder", async (c) => warehouseOrderService.cancel(c, (await whOrder("SUBMITTED")).id, { note: "Peru" })),
   "production.siteMap.view": r("siteMap", (c) => siteMapService.view(c, { siteId: f.site })),
   "production.siteMap.createObject": w("siteMap", (c) => siteMapService.createObject(c, f.site, { kind: "GATE", code: uniq("G").slice(0, 10), name: "Ulkoinen portti", x: "0.5", y: "0.5" })),
