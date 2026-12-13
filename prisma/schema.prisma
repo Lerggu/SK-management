@@ -228,6 +228,9 @@ model Company {
   warehouseMovements     WarehouseMovement[]
   warehouseOrders        WarehouseOrder[]
   warehouseOrderLines    WarehouseOrderLine[]
+  warehouseShipments     WarehouseShipment[]
+  warehouseShipmentLines WarehouseShipmentLine[]
+  warehouseReceiptPhotos WarehouseReceiptPhoto[]
   subcontractors         Subcontractor[]
   aiJobs                 AiJob[]
 
@@ -4480,6 +4483,8 @@ enum WarehouseOrderStatus {
   APPROVED
   CONFIRMED
   SHIPPED
+  /// Part received; the rest is still to come (partial deliveries).
+  PARTIAL
   RECEIVED
   REJECTED
   CANCELLED
@@ -4611,6 +4616,7 @@ model WarehouseOrder {
   delivery  Delivery?            @relation(fields: [companyId, siteId, deliveryId], references: [companyId, siteId, id], onDelete: Restrict)
   lines     WarehouseOrderLine[]
   movements WarehouseMovement[]
+  shipments WarehouseShipment[]
 
   @@unique([companyId, id])
   @@unique([companyId, warehouseId, id])
@@ -4636,14 +4642,87 @@ model WarehouseOrderLine {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  company Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  order   WarehouseOrder @relation(fields: [companyId, warehouseId, orderId], references: [companyId, warehouseId, id], onDelete: Cascade)
-  item    WarehouseItem  @relation(fields: [companyId, warehouseId, itemId], references: [companyId, warehouseId, id], onDelete: Restrict)
+  company       Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  order         WarehouseOrder          @relation(fields: [companyId, warehouseId, orderId], references: [companyId, warehouseId, id], onDelete: Cascade)
+  item          WarehouseItem           @relation(fields: [companyId, warehouseId, itemId], references: [companyId, warehouseId, id], onDelete: Restrict)
+  shipmentLines WarehouseShipmentLine[]
 
   @@unique([companyId, id])
+  @@unique([companyId, orderId, id])
   @@unique([orderId, itemId])
   @@index([companyId, orderId])
   @@map("warehouse_order_lines")
+}
+
+/// One shipment (toimituserä) of an order: an order can arrive in several
+/// partial deliveries. The order lines keep the running totals.
+model WarehouseShipment {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  warehouseId  String    @map("warehouse_id") @db.Uuid
+  orderId      String    @map("order_id") @db.Uuid
+  number       Int
+  /// The warehouse sends nothing more after this shipment.
+  isFinal      Boolean   @default(false) @map("is_final")
+  note         String?
+  shippedAt    DateTime  @map("shipped_at") @db.Timestamptz(6)
+  shippedById  String?   @map("shipped_by") @db.Uuid
+  receivedAt   DateTime? @map("received_at") @db.Timestamptz(6)
+  receivedById String?   @map("received_by") @db.Uuid
+  receiptNote  String?   @map("receipt_note")
+
+  company Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  order   WarehouseOrder          @relation(fields: [companyId, warehouseId, orderId], references: [companyId, warehouseId, id], onDelete: Restrict)
+  lines   WarehouseShipmentLine[]
+  photos  WarehouseReceiptPhoto[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, orderId, id])
+  @@unique([orderId, number])
+  @@index([companyId, orderId])
+  @@map("warehouse_shipments")
+}
+
+/// What one shipment carried of an order line and what of it arrived.
+model WarehouseShipmentLine {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  orderId     String   @map("order_id") @db.Uuid
+  shipmentId  String   @map("shipment_id") @db.Uuid
+  orderLineId String   @map("order_line_id") @db.Uuid
+  shippedQty  Decimal  @map("shipped_qty") @db.Decimal(14, 3)
+  receivedQty Decimal? @map("received_qty") @db.Decimal(14, 3)
+  note        String?
+
+  company   Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  shipment  WarehouseShipment  @relation(fields: [companyId, orderId, shipmentId], references: [companyId, orderId, id], onDelete: Restrict)
+  orderLine WarehouseOrderLine @relation(fields: [companyId, orderId, orderLineId], references: [companyId, orderId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([shipmentId, orderLineId])
+  @@index([companyId, shipmentId])
+  @@map("warehouse_shipment_lines")
+}
+
+/// Photos the site takes of a shipment on arrival (damage, packing slip).
+model WarehouseReceiptPhoto {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  shipmentId  String   @map("shipment_id") @db.Uuid
+  fileName    String   @map("file_name")
+  contentType String   @map("content_type")
+  sizeBytes   BigInt   @map("size_bytes")
+  sha256      String   @db.Char(64)
+  storageKey  String   @map("storage_key")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?  @map("created_by") @db.Uuid
+
+  company  Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  shipment WarehouseShipment @relation(fields: [companyId, shipmentId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, shipmentId])
+  @@map("warehouse_receipt_photos")
 }
 
 /// A subcontractor company in the company's register (ADR 0039). External

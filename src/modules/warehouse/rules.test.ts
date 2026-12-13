@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canStep, checkLineQuantities, fromMilli, nextStatus, orderCode, shortages, toMilli } from "./rules";
+import { addQty, canStep, checkLineQuantities, fromMilli, nextStatus, orderCode, receiptStatus, remainingToShip, shortages, toMilli } from "./rules";
 
 describe("warehouse order life cycle", () => {
   it("follows site → logistics manager → warehouse → site", () => {
@@ -52,5 +52,37 @@ describe("quantities", () => {
 
   it("formats the order number", () => {
     expect(orderCode(42)).toBe("VT-0042");
+  });
+});
+
+describe("partial deliveries", () => {
+  const lines = [
+    { id: "a", confirmedQty: "10", shippedQty: "6" },
+    { id: "b", confirmedQty: "2.5", shippedQty: "2.5" },
+  ];
+
+  it("ships the rest of a partly delivered order and closes what will not come", () => {
+    expect(nextStatus("PARTIAL", "ship")).toBe("SHIPPED");
+    expect(nextStatus("PARTIAL", "closeRemainder")).toBe("RECEIVED");
+    expect(canStep("SHIPPED", "closeRemainder")).toBe(false);
+    expect(canStep("PARTIAL", "cancel")).toBe(false); // part of the goods has already arrived
+    expect(canStep("PARTIAL", "receive")).toBe(false);
+  });
+
+  it("counts what is left to ship per line", () => {
+    const r = remainingToShip(lines);
+    expect(r.get("a")).toBe(4000);
+    expect(r.get("b")).toBe(0);
+  });
+
+  it("leaves the order partial until everything confirmed has shipped or the shipment was the last one", () => {
+    expect(receiptStatus(false, lines)).toBe("PARTIAL");
+    expect(receiptStatus(true, lines)).toBe("RECEIVED");
+    expect(receiptStatus(false, [{ id: "a", confirmedQty: "10", shippedQty: "10" }])).toBe("RECEIVED");
+  });
+
+  it("adds exact quantities", () => {
+    expect(addQty("0.1", "0.2")).toBe("0.3");
+    expect(addQty(null, "585")).toBe("585");
   });
 });

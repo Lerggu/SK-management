@@ -46,7 +46,7 @@ export type StockMovementInput = z.input<typeof stockMovementSchema>;
 
 export const orderListSchema = z.object({
   projectId: optionalUuid(),
-  status: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.enum(["OPEN", "CLOSED", "ALL", "DRAFT", "SUBMITTED", "APPROVED", "CONFIRMED", "SHIPPED", "RECEIVED", "REJECTED", "CANCELLED"])).default("OPEN"),
+  status: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.enum(["OPEN", "CLOSED", "ALL", "DRAFT", "SUBMITTED", "APPROVED", "CONFIRMED", "SHIPPED", "PARTIAL", "RECEIVED", "REJECTED", "CANCELLED"])).default("OPEN"),
 });
 export type OrderListInput = z.input<typeof orderListSchema>;
 
@@ -79,13 +79,20 @@ export const confirmSchema = z.object({
 });
 export type ConfirmInput = z.input<typeof confirmSchema>;
 
-export const shipSchema = z.object({ note: optionalText(1000), lines: z.array(lineQuantity).min(1).max(100) });
+const checkbox = z.preprocess((v) => v === true || v === "on" || v === "true", z.boolean()).default(false);
+
+export const shipSchema = z.object({
+  note: optionalText(1000),
+  /** The warehouse sends nothing more after this shipment (the rest will not come). */
+  final: checkbox,
+  lines: z.array(lineQuantity).min(1).max(100),
+});
 export type ShipInput = z.input<typeof shipSchema>;
 
 export const receiveSchema = z.object({
   note: optionalText(1000),
   /** Also record the received lines as material batches on the site (V5 material flow). */
-  createBatches: z.preprocess((v) => v === true || v === "on" || v === "true", z.boolean()).default(false),
+  createBatches: checkbox,
   lines: z.array(lineQuantity.extend({ note: optionalText(500) })).min(1).max(100),
 });
 export type ReceiveInput = z.input<typeof receiveSchema>;

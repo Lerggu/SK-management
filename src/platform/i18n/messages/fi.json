@@ -904,7 +904,9 @@
       "takt_activity_subcontractor": "Tehtävän aliurakoitsija vaihdettu",
       "takt_activity_sub_accept": "Aliurakoitsija kuittasi tehtävän",
       "takt_activity_sub_done": "Aliurakoitsija ilmoitti tehtävän valmiiksi",
-      "warehouse_order_gate_slot": "Varastotilauksen porttiaika varattu"
+      "warehouse_order_gate_slot": "Varastotilauksen porttiaika varattu",
+      "warehouse_order_close_remainder": "Varastotilauksen loput suljettu",
+      "warehouse_order_receipt_photo": "Varastotilauksen vastaanottokuva lisätty"
     }
   },
   "errors": {
@@ -4069,6 +4071,7 @@
       "APPROVED": "Hyväksytty, odottaa varastoa",
       "CONFIRMED": "Varasto vahvistanut",
       "SHIPPED": "Toimitettu, odottaa kuittausta",
+      "PARTIAL": "Osatoimitettu, loput tulossa",
       "RECEIVED": "Vastaanotettu",
       "REJECTED": "Hylätty",
       "CANCELLED": "Peruttu"
@@ -4100,7 +4103,24 @@
     "bookSlot": "Varaa porttiaika",
     "slotBooked": "Porttiaika: {gate}, {at}",
     "slotAlreadyBooked": "Tilaukselle on jo varattu porttiaika.",
-    "noGates": "Työmaalla ei ole portteja. Lisää portti logistiikan asetuksista."
+    "noGates": "Työmaalla ei ole portteja. Lisää portti logistiikan asetuksista.",
+    "whoRest": "varasto (loput toimittamatta)",
+    "shipments": "Toimituserät",
+    "shipmentN": "Erä {number}",
+    "finalShipment": "Viimeinen erä",
+    "remaining": "Toimittamatta",
+    "final": "Viimeinen toimitus – loput eivät tule",
+    "shipHintPartial": "Osa on jo toimitettu. Lähetä loput tai osa niistä; kentissä on toimittamatta oleva määrä.",
+    "photos": "Kuvat",
+    "photosHint": "Kuva vaurioista tai rahtikirjasta, enintään 10 kuvaa erää kohden.",
+    "addPhotos": "Lisää kuvia",
+    "closeRemainderTitle": "Sulje toimittamatta jäänyt osa",
+    "closeRemainderHint": "Loput eivät tule (varastolla ei ole tai työmaa ei enää tarvitse). Tilaus suljetaan vastaanotettuna sillä, mitä on tullut.",
+    "closeRemainder": "Sulje loput",
+    "tooManyPhotos": "Enintään 10 kuvaa toimituserää kohden",
+    "shipmentWaiting": "Odottaa kuittausta",
+    "shipmentReceivedAt": "Kuitattu {at}",
+    "receiveShipment": "Kuittaat erän {number}."
   },
   "subcontractors": {
     "title": "Aliurakoitsijat",

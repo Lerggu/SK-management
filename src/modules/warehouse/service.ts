@@ -1,3 +1,4 @@
+import { v7 as uuidv7 } from "uuid";
 import { readClient, runInTransaction, isCheckViolation, isUniqueViolation, type Prisma } from "@/platform/db";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/platform/errors";
 import { writeAudit } from "@/platform/audit";
@@ -7,7 +8,11 @@ import { WarehouseRepo } from "./repo";
 import { notifyOrderStep } from "./notify";
 import { materialBatchService } from "@/modules/lifting/material.service";
 import { deliveryService } from "@/modules/logistics/logistics.service";
-import { canStep, checkLineQuantities, CLOSED_STATUSES, nextStatus, OPEN_STATUSES, orderCode, shortages, type OrderStatus, type OrderStep } from "./rules";
+import { getStorage } from "@/platform/storage";
+import { checkRateLimit, RATE_LIMITS } from "@/platform/ratelimit";
+import { sha256Hex } from "@/modules/documents/versioning";
+import { validateHrFile } from "@/modules/hr/files.service";
+import { addQty, canStep, checkLineQuantities, CLOSED_STATUSES, fromMilli, nextStatus, OPEN_STATUSES, orderCode, receiptStatus, remainingToShip, shortages, toMilli, type OrderStatus, type OrderStep } from "./rules";
 import {
   confirmSchema,
   decisionSchema,
@@ -121,13 +126,22 @@ function orderActions(status: OrderStatus, can: WarehouseCaps) {
     decline: canStep(status, "decline") && can.warehouse,
     ship: canStep(status, "ship") && can.warehouse,
     receive: canStep(status, "receive") && can.order,
+    // The rest of a partly delivered order will not come: the warehouse or the logistics manager closes it.
+    closeRemainder: canStep(status, "closeRemainder") && (can.warehouse || can.approve),
     // The site cancels its own unsent or waiting order; the logistics manager until the goods leave.
     cancel: canStep(status, "cancel") && (can.approve || (can.order && (status === "DRAFT" || status === "SUBMITTED"))),
   };
 }
 
-function viewOrder(ctx: RequestContext, order: NonNullable<Awaited<ReturnType<WarehouseRepo["findOrder"]>>>, can: WarehouseCaps) {
+type LoadedOrder = NonNullable<Awaited<ReturnType<WarehouseRepo["findOrder"]>>>;
+
+/** The shipment waiting for the site's receipt (at most one at a time). */
+const openShipment = (order: LoadedOrder) => order.shipments.find((sh) => !sh.receivedAt) ?? null;
+
+function viewOrder(ctx: RequestContext, order: LoadedOrder, can: WarehouseCaps) {
   const status = order.status as OrderStatus;
+  const remaining = remainingToShip(order.lines);
+  const lineById = new Map(order.lines.map((l) => [l.id, l]));
   return {
     id: order.id,
     code: orderCode(order.number),
@@ -158,7 +172,32 @@ function viewOrder(ctx: RequestContext, order: NonNullable<Awaited<ReturnType<Wa
       confirmedQty: q(l.confirmedQty),
       shippedQty: q(l.shippedQty),
       receivedQty: q(l.receivedQty),
+      // Confirmed but not shipped yet (null before the warehouse confirms).
+      remainingQty: l.confirmedQty == null ? null : fromMilli(remaining.get(l.id) ?? 0),
       receiptNote: l.receiptNote,
+    })),
+    shipments: order.shipments.map((sh) => ({
+      id: sh.id,
+      number: sh.number,
+      isFinal: sh.isFinal,
+      note: sh.note,
+      shippedAt: sh.shippedAt,
+      receivedAt: sh.receivedAt,
+      receiptNote: sh.receiptNote,
+      lines: sh.lines
+        .map((sl) => ({ sl, line: lineById.get(sl.orderLineId)! }))
+        .sort((a, b) => a.line.position - b.line.position)
+        .map(({ sl, line }) => ({
+          id: sl.id,
+          orderLineId: sl.orderLineId,
+          item: { code: line.item.code, name: line.item.name, unit: line.item.unit },
+          shippedQty: q(sl.shippedQty)!,
+          receivedQty: q(sl.receivedQty),
+          note: sl.note,
+        })),
+      photos: sh.photos.map((p) => ({ id: p.id, fileName: p.fileName, createdAt: p.createdAt })),
+      // The site adds photos of an arrived shipment (damage, packing slip).
+      canAddPhotos: can.order && sh.photos.length < MAX_PHOTOS,
     })),
     delivery: order.delivery ? { id: order.delivery.id, slotStart: order.delivery.slotStart, slotEnd: order.delivery.slotEnd, status: order.delivery.status, gate: order.delivery.gate.name } : null,
     shortages: shortages(order.lines),
@@ -169,6 +208,25 @@ function viewOrder(ctx: RequestContext, order: NonNullable<Awaited<ReturnType<Wa
       bookGateSlot: (status === "CONFIRMED" || status === "SHIPPED") && !order.deliveryId && !!order.deliveryDate && can.approve && projectPermissions(ctx, order.projectId).has("delivery.manage"),
     },
   };
+}
+
+/** Photos per shipment. */
+const MAX_PHOTOS = 10;
+
+type Photo = { fileName: string; bytes: Uint8Array };
+
+/** Validates and stores receipt photos before the transaction (an orphan object is never referenced). */
+async function storePhotos(ctx: RequestContext, orderId: string, photos: readonly Photo[]) {
+  const stored = [];
+  for (const photo of photos) {
+    checkRateLimit(RATE_LIMITS.upload, ctx.user.id);
+    const { fileName, contentType } = validateHrFile(photo, true);
+    const id = uuidv7();
+    const storageKey = `companies/${ctx.company.id}/warehouse/orders/${orderId}/receipts/${id}`;
+    await getStorage().put(storageKey, photo.bytes, contentType);
+    stored.push({ id, fileName, contentType, sizeBytes: BigInt(photo.bytes.byteLength), sha256: sha256Hex(photo.bytes), storageKey });
+  }
+  return stored;
 }
 
 /** Checks the site and warehouse of an order and that every item belongs to the warehouse. */
@@ -473,49 +531,91 @@ export const warehouseOrderService = {
       const repo = new WarehouseRepo(tx, ctx.company.id);
       const { order } = await loadOrder(repo, ctx, orderId, "warehouse");
       const to = requireStep(order.status, "ship");
-      lineErrors(checkLineQuantities(order.lines.map((l) => ({ id: l.id, limit: l.confirmedQty ?? 0 })), data.lines));
-      if (data.lines.every((l) => Number(l.quantity) === 0)) throw new ValidationError({ _form: ["warehouse.nothingToShip"] });
-      for (const l of data.lines) {
-        await repo.updateLine(l.lineId, { shippedQty: l.quantity });
-        const line = order.lines.find((x) => x.id === l.lineId)!;
-        if (Number(l.quantity) > 0) await repo.addMovement({ warehouseId: order.warehouseId, itemId: line.itemId, kind: "ISSUE", quantity: `-${l.quantity}`, orderId: order.id, note: orderCode(order.number), movedById: ctx.user.id }).catch(mapStockError);
-      }
+      // Each shipment carries at most what is still to ship of the confirmed quantity.
+      const remaining = remainingToShip(order.lines);
+      lineErrors(checkLineQuantities(order.lines.map((l) => ({ id: l.id, limit: fromMilli(remaining.get(l.id) ?? 0) })), data.lines));
+      const sent = data.lines.filter((l) => Number(l.quantity) > 0);
+      if (sent.length === 0) throw new ValidationError({ _form: ["warehouse.nothingToShip"] });
       const now = new Date();
+      const code = orderCode(order.number);
+      const number = order.shipments.length + 1;
+      // Nothing left after this shipment → it is the last one in any case.
+      const leftAfter = order.lines.some((l) => (remaining.get(l.id) ?? 0) > toMilli(sent.find((x) => x.lineId === l.id)?.quantity ?? "0"));
+      const isFinal = data.final || !leftAfter;
+      const shipment = await repo.createShipment({ warehouseId: order.warehouseId, orderId: order.id, number, isFinal, note: data.note, shippedAt: now, shippedById: ctx.user.id });
+      await repo.createShipmentLines(order.id, shipment.id, sent.map((l) => ({ orderLineId: l.lineId, shippedQty: l.quantity })));
+      for (const l of sent) {
+        const line = order.lines.find((x) => x.id === l.lineId)!;
+        await repo.updateLine(l.lineId, { shippedQty: addQty(line.shippedQty, l.quantity) });
+        await repo.addMovement({ warehouseId: order.warehouseId, itemId: line.itemId, kind: "ISSUE", quantity: `-${l.quantity}`, orderId: order.id, note: number > 1 ? `${code}/${number}` : code, movedById: ctx.user.id }).catch(mapStockError);
+      }
       await repo.updateOrder(order.id, { status: to, warehouseNote: data.note ?? order.warehouseNote, shippedAt: now, shippedById: ctx.user.id, updatedById: ctx.user.id });
-      await writeAudit(tx, ctx, { action: "warehouse_order.ship", entityType: "warehouse_order", entityId: order.id, before: { status: order.status }, after: { status: to, lines: data.lines, note: data.note } });
-      return { id: order.id, status: to };
+      await writeAudit(tx, ctx, { action: "warehouse_order.ship", entityType: "warehouse_order", entityId: order.id, before: { status: order.status }, after: { status: to, shipment: number, final: isFinal, lines: sent, note: data.note } });
+      return { id: order.id, status: to, shipmentId: shipment.id, shipment: number, final: isFinal };
     });
     await notifyOrderStep(ctx, orderId, "ship");
     return result;
   },
 
-  /** The site acknowledges what arrived, line by line; a shortage needs a note. */
-  async receive(ctx: RequestContext, orderId: string, input: ReceiveInput) {
+  /**
+   * The site acknowledges what arrived in the latest shipment, line by line;
+   * a shortage needs a note. Photos of the arrival may come with it. When
+   * something confirmed is still to come the order becomes PARTIAL.
+   */
+  async receive(ctx: RequestContext, orderId: string, input: ReceiveInput, photos: readonly Photo[] = []) {
     const data = parseInput(receiveSchema, input);
+    if (photos.length > MAX_PHOTOS) throw new ValidationError({ photos: ["warehouse.tooManyPhotos"] });
+    {
+      // Access first, so nothing is stored for someone who may not receive.
+      const { order } = await loadOrder(new WarehouseRepo(readClient(), ctx.company.id), ctx, orderId, "order");
+      requireStep(order.status, "receive");
+    }
+    const stored = await storePhotos(ctx, orderId, photos);
     const batch: { target: { siteId: string; code: string; lines: { position: number; code: string; name: string; unit: string; quantity: string }[] } | null } = { target: null };
     const result = await runInTransaction(async (tx) => {
       const repo = new WarehouseRepo(tx, ctx.company.id);
       const { order } = await loadOrder(repo, ctx, orderId, "order");
-      const to = requireStep(order.status, "receive");
-      const errors: Record<string, string> = checkLineQuantities(order.lines.map((l) => ({ id: l.id, limit: l.shippedQty ?? 0 })), data.lines);
+      requireStep(order.status, "receive");
+      const shipment = openShipment(order);
+      if (!shipment) throw new ValidationError({ _form: ["warehouse.wrongStatus"] });
+      // Every line of this shipment is acknowledged against what it carried.
+      const errors: Record<string, string> = checkLineQuantities(shipment.lines.map((sl) => ({ id: sl.orderLineId, limit: sl.shippedQty })), data.lines);
       for (const l of data.lines) {
-        const line = order.lines.find((x) => x.id === l.lineId);
-        if (line && !errors[l.lineId] && Number(l.quantity) < Number(line.shippedQty ?? 0) && !l.note) errors[l.lineId] = "warehouse.shortageNote";
+        const sl = shipment.lines.find((x) => x.orderLineId === l.lineId);
+        if (sl && !errors[l.lineId] && Number(l.quantity) < Number(sl.shippedQty) && !l.note) errors[l.lineId] = "warehouse.shortageNote";
       }
       lineErrors(errors);
       if (data.createBatches && !projectPermissions(ctx, order.projectId).has("material.manage")) throw new ForbiddenError("Missing permission material.manage");
-      for (const l of data.lines) await repo.updateLine(l.lineId, { receivedQty: l.quantity, receiptNote: l.note });
+      for (const l of data.lines) {
+        const sl = shipment.lines.find((x) => x.orderLineId === l.lineId)!;
+        const line = order.lines.find((x) => x.id === l.lineId)!;
+        await repo.updateShipmentLine(sl.id, { receivedQty: l.quantity, note: l.note });
+        await repo.updateLine(l.lineId, { receivedQty: addQty(line.receivedQty, l.quantity), ...(l.note ? { receiptNote: l.note } : {}) });
+      }
+      // Batch codes allow only letters, digits, "." "_" "-": VT-0042-T2-1 for the second shipment.
+      const code = shipment.number > 1 ? `${orderCode(order.number)}-T${shipment.number}` : orderCode(order.number);
       if (data.createBatches) {
         batch.target = {
           siteId: order.siteId,
-          code: orderCode(order.number),
+          code,
           lines: order.lines.map((x) => ({ position: x.position, code: x.item.code, name: x.item.name, unit: x.item.unit, quantity: data.lines.find((d) => d.lineId === x.id)?.quantity ?? "0" })).filter((x) => Number(x.quantity) > 0),
         };
       }
       const now = new Date();
-      await repo.updateOrder(order.id, { status: to, receiptNote: data.note, receivedAt: now, receivedById: ctx.user.id, closedAt: now, closedById: ctx.user.id, updatedById: ctx.user.id });
-      await writeAudit(tx, ctx, { action: "warehouse_order.receive", entityType: "warehouse_order", entityId: order.id, before: { status: order.status }, after: { status: to, lines: data.lines, note: data.note } });
-      return { id: order.id, status: to };
+      for (const p of stored) await repo.createPhoto({ ...p, shipmentId: shipment.id, createdById: ctx.user.id });
+      await repo.updateShipment(shipment.id, { receivedAt: now, receivedById: ctx.user.id, receiptNote: data.note });
+      // The running totals already include this shipment's shipped quantities.
+      const to = receiptStatus(shipment.isFinal, order.lines);
+      await repo.updateOrder(order.id, {
+        status: to,
+        receiptNote: data.note ?? order.receiptNote,
+        receivedAt: now,
+        receivedById: ctx.user.id,
+        ...(to === "RECEIVED" ? { closedAt: now, closedById: ctx.user.id } : {}),
+        updatedById: ctx.user.id,
+      });
+      await writeAudit(tx, ctx, { action: "warehouse_order.receive", entityType: "warehouse_order", entityId: order.id, before: { status: order.status }, after: { status: to, shipment: shipment.number, lines: data.lines, note: data.note, photos: stored.length } });
+      return { id: order.id, status: to as OrderStatus };
     });
     await notifyOrderStep(ctx, orderId, "receive");
     // Received lines become material batches on the site (V5), one per line.
@@ -563,6 +663,62 @@ export const warehouseOrderService = {
     });
   },
 
+  /**
+   * The rest of a partly delivered order will not come (the warehouse has
+   * no more, or the site no longer needs it): closes the order as received
+   * with what has arrived. Always says why.
+   */
+  async closeRemainder(ctx: RequestContext, orderId: string, input: ReasonInput) {
+    const { note } = parseInput(reasonSchema, input);
+    const result = await runInTransaction(async (tx) => {
+      const repo = new WarehouseRepo(tx, ctx.company.id);
+      const { order, can } = await loadOrder(repo, ctx, orderId, "view");
+      const to = requireStep(order.status, "closeRemainder");
+      if (!orderActions(order.status as OrderStatus, can).closeRemainder) throw new ForbiddenError("Cannot close the rest of this order");
+      const now = new Date();
+      const remaining = remainingToShip(order.lines);
+      await repo.updateOrder(order.id, { status: to, ...(can.warehouse ? { warehouseNote: note } : { decisionNote: note }), closedAt: now, closedById: ctx.user.id, updatedById: ctx.user.id });
+      await writeAudit(tx, ctx, {
+        action: "warehouse_order.close_remainder",
+        entityType: "warehouse_order",
+        entityId: order.id,
+        before: { status: order.status },
+        after: { status: to, note, notDelivered: order.lines.filter((l) => (remaining.get(l.id) ?? 0) > 0).map((l) => ({ lineId: l.id, quantity: fromMilli(remaining.get(l.id)!) })) },
+      });
+      return { id: order.id, status: to };
+    });
+    await notifyOrderStep(ctx, orderId, "closeRemainder");
+    return result;
+  },
+
+  /** Adds photos to a shipment of the order (the site, also after the receipt). */
+  async addReceiptPhotos(ctx: RequestContext, shipmentId: string, photos: readonly Photo[]) {
+    if (photos.length === 0) throw new ValidationError({ photos: ["validation.required"] });
+    const read = new WarehouseRepo(readClient(), ctx.company.id);
+    const shipment = await read.findShipment(shipmentId);
+    if (!shipment) throw new NotFoundError();
+    await loadOrder(read, ctx, shipment.orderId, "order");
+    if (shipment._count.photos + photos.length > MAX_PHOTOS) throw new ValidationError({ photos: ["warehouse.tooManyPhotos"] });
+    const stored = await storePhotos(ctx, shipment.orderId, photos);
+    return runInTransaction(async (tx) => {
+      const repo = new WarehouseRepo(tx, ctx.company.id);
+      for (const p of stored) await repo.createPhoto({ ...p, shipmentId: shipment.id, createdById: ctx.user.id });
+      await writeAudit(tx, ctx, { action: "warehouse_order.receipt_photo", entityType: "warehouse_order", entityId: shipment.orderId, after: { shipment: shipment.number, photos: stored.map((p) => ({ id: p.id, fileName: p.fileName, sha256: p.sha256 })) } });
+      return { ids: stored.map((p) => p.id) };
+    });
+  },
+
+  /** Authorized receipt photo download (images only, checked on upload). */
+  async receiptPhoto(ctx: RequestContext, photoId: string) {
+    const repo = new WarehouseRepo(readClient(), ctx.company.id);
+    const p = await repo.findPhoto(photoId);
+    if (!p) throw new NotFoundError();
+    await loadOrder(repo, ctx, p.shipment.orderId, "view");
+    const object = await getStorage().get(p.storageKey);
+    if (!object) throw new NotFoundError("File missing from storage");
+    return { fileName: p.fileName, contentType: p.contentType, body: object.body };
+  },
+
   /** Cancels an order before the goods leave the warehouse. */
   async cancel(ctx: RequestContext, orderId: string, input: ReasonInput) {
     const { note } = parseInput(reasonSchema, input);
@@ -592,7 +748,7 @@ async function step(
   name: OrderStep,
   cap: keyof WarehouseCaps,
   audit: Record<string, unknown>,
-  fields: (order: NonNullable<Awaited<ReturnType<WarehouseRepo["findOrder"]>>>, now: Date) => Prisma.WarehouseOrderUncheckedUpdateInput,
+  fields: (order: LoadedOrder, now: Date) => Prisma.WarehouseOrderUncheckedUpdateInput,
 ) {
   const result = await runInTransaction(async (tx) => {
     const repo = new WarehouseRepo(tx, ctx.company.id);

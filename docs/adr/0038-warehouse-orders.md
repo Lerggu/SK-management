@@ -62,6 +62,14 @@ A database guard enforces the same transitions, keeps a closed order unchanged a
   - Gate hours and overlaps are checked as for any delivery.
   - The order links to the delivery (`warehouse_orders.delivery_id`, one order per delivery), and the order page shows the gate and time.
   - Audited as `warehouse_order.gate_slot`.
-- **Not linked yet** (later, if wanted):
-  - no partial deliveries: a line is shipped once and received once (a shortage is recorded, a new order covers the rest);
-  - no photos on receipt.
+- **Addendum 2026-12-14: partial deliveries and receipt photos** (migration `20261214090000_warehouse_partial_deliveries`).
+  - An order arrives in one or more **shipments** (`warehouse_shipments`, `warehouse_shipment_lines`). Each shipment carries at most what is still to ship of the confirmed quantity. The order lines keep the running totals (`shipped_qty`, `received_qty`), so the existing CHECK constraints still hold.
+  - The site acknowledges each shipment on its own, against what that shipment carried. A shortage still needs a note.
+  - After a receipt, the order is RECEIVED when that shipment was marked the last one (*Viimeinen toimitus*) or nothing confirmed is left to ship. Otherwise it is **PARTIAL** (*Osatoimitettu*). From PARTIAL the warehouse ships the next shipment (→ SHIPPED). Or the warehouse or the logistics manager closes the rest with a reason (`closeRemainder` → RECEIVED; audited as `warehouse_order.close_remainder` with what was not delivered).
+  - A PARTIAL order can no longer be cancelled, because part of the goods has arrived.
+  - **Receipt photos** (`warehouse_receipt_photos`): the site person attaches photos when acknowledging a shipment, or adds them later (`addReceiptPhotos`), up to 10 per shipment. Photos are images only (type sniffed), stored through the storage adapter and served through an authorized, sandboxed route. They are append-only.
+  - Everyone who sees the order sees the photos, including the customer's warehouse, because they are the evidence for a shortage or damage.
+  - Material batches from a later shipment get the code `VT-0001-T2-1`.
+  - Shipments and their lines are never deleted, what a shipment carried never changes, and a receipt is recorded once (database triggers).
+  - Existing shipped orders were migrated to one final shipment each.
+  - **Not covered yet:** a gate slot is booked for the first delivery only.

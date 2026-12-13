@@ -850,6 +850,16 @@ async function main() {
     const shipped = await order(hall.id, day(1), "Linja 4 hyllyt", [["KH-600", "20"], ["KH-KAN", "80"]]);
     await toWarehouse(shipped);
     await confirmAndShip(shipped, day(0));
+    // Partly delivered: the first shipment brought the brackets and part of the cable; the rest is still to come.
+    const partial = await order(sub.id, day(-2), "UPS-tilan syötöt", [["AXMK-4x185", "200"], ["KH-KAN", "40"]]);
+    await toWarehouse(partial);
+    {
+      const ls = await lineIds(partial);
+      await warehouseOrderService.confirm(whCtx, partial, { deliveryDate: day(-3), lines: ls.map((l) => ({ lineId: l.id, quantity: l.requestedQty })) });
+      await warehouseOrderService.ship(whCtx, partial, { note: "Loput AXMK-kaapelista seuraavassa erässä", lines: ls.map((l) => ({ lineId: l.id, quantity: l.item.code === "AXMK-4x185" ? "120" : l.requestedQty })) });
+      const shipment = (await warehouseOrderService.get(supervisorCtx, partial)).shipments[0];
+      await warehouseOrderService.receive(supervisorCtx, partial, { note: "Ensimmäinen erä purettu", lines: shipment.lines.map((l) => ({ lineId: l.orderLineId, quantity: l.shippedQty })) });
+    }
     // Approved, waiting for the warehouse (fewer racks available).
     const approved = await order(sub.id, day(5), "UPS-tilan räkit", [["UPS-RACK", "8"], ["AXMK-4x185", "300"]]);
     await toWarehouse(approved);

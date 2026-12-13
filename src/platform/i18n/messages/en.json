@@ -904,7 +904,9 @@
       "takt_activity_subcontractor": "Activity's subcontractor changed",
       "takt_activity_sub_accept": "Subcontractor accepted the activity",
       "takt_activity_sub_done": "Subcontractor reported the activity done",
-      "warehouse_order_gate_slot": "Warehouse order gate slot booked"
+      "warehouse_order_gate_slot": "Warehouse order gate slot booked",
+      "warehouse_order_close_remainder": "Rest of warehouse order closed",
+      "warehouse_order_receipt_photo": "Warehouse receipt photo added"
     }
   },
   "errors": {
@@ -4069,6 +4071,7 @@
       "APPROVED": "Approved, waiting for the warehouse",
       "CONFIRMED": "Confirmed by the warehouse",
       "SHIPPED": "Shipped, waiting for receipt",
+      "PARTIAL": "Partly delivered, rest to come",
       "RECEIVED": "Received",
       "REJECTED": "Rejected",
       "CANCELLED": "Cancelled"
@@ -4100,7 +4103,24 @@
     "bookSlot": "Book gate slot",
     "slotBooked": "Gate slot: {gate}, {at}",
     "slotAlreadyBooked": "A gate slot is already booked for this order.",
-    "noGates": "The site has no gates. Add a gate in the logistics settings."
+    "noGates": "The site has no gates. Add a gate in the logistics settings.",
+    "whoRest": "the warehouse (rest not delivered)",
+    "shipments": "Shipments",
+    "shipmentN": "Shipment {number}",
+    "finalShipment": "Last shipment",
+    "remaining": "Not shipped",
+    "final": "Last shipment – the rest will not come",
+    "shipHintPartial": "Part has already been delivered. Ship the rest or part of it; the fields show what is still to ship.",
+    "photos": "Photos",
+    "photosHint": "A photo of damage or the waybill, up to 10 photos per shipment.",
+    "addPhotos": "Add photos",
+    "closeRemainderTitle": "Close what was not delivered",
+    "closeRemainderHint": "The rest will not come (the warehouse has none or the site no longer needs it). The order is closed as received with what has arrived.",
+    "closeRemainder": "Close the rest",
+    "tooManyPhotos": "Up to 10 photos per shipment",
+    "shipmentWaiting": "Waiting for receipt",
+    "shipmentReceivedAt": "Received {at}",
+    "receiveShipment": "You are acknowledging shipment {number}."
   },
   "subcontractors": {
     "title": "Subcontractors",

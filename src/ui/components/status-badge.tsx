@@ -55,6 +55,7 @@ const TONES: Record<string, string> = {
   // Warehouse orders (ADR 0038)
   CONFIRMED: "bg-sky-100 text-sky-900",
   SHIPPED: "bg-indigo-100 text-indigo-900",
+  PARTIAL: "bg-amber-100 text-amber-900",
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label: string; className?: string }) {
