@@ -158,7 +158,7 @@ interface World {
   sales: { draft: string; line: string; order: string; invoice: string };
   map: { map: string; gate: string; crane: string; deviation: string; bObject: string };
   sub: { subcontractor: string; member: string; activity: string; bSubcontractor: string; bMember: string };
-  wh: { warehouse: string; item: string; draft: string; submitted: string; approved: string; confirmed: string; shipped: string; shippedLine: string; confirmedLine: string; approvedLine: string; bSite: string; bWarehouse: string; bItem: string };
+  wh: { partial: string; shipment: string; photo: string; warehouse: string; item: string; draft: string; submitted: string; approved: string; confirmed: string; shipped: string; shippedLine: string; confirmedLine: string; approvedLine: string; bSite: string; bWarehouse: string; bItem: string };
   bProject: string;
   bDocument: string;
   bEquipmentType: string;
@@ -403,6 +403,11 @@ beforeAll(async () => {
     return { id, lineId };
   };
   const [whDraft, whSubmitted, whApproved, whConfirmed, whShipped] = [await whOrder("DRAFT"), await whOrder("SUBMITTED"), await whOrder("APPROVED"), await whOrder("CONFIRMED"), await whOrder("SHIPPED")];
+  // A partly delivered order with a receipt photo.
+  const whPartial = await whOrder("CONFIRMED");
+  await warehouseOrderService.ship(actx, whPartial.id, { lines: [{ lineId: whPartial.lineId, quantity: "1" }] });
+  await warehouseOrderService.receive(actx, whPartial.id, { lines: [{ lineId: whPartial.lineId, quantity: "1" }] }, [{ fileName: "a.png", bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 3]) }]);
+  const whPartialView = await warehouseOrderService.get(actx, whPartial.id);
   // ── Subcontractor task list in company A (ADR 0039) ──
   const aSub = await subcontractorService.create(actx, { name: "A secret subcontractor" });
   const aSubMember = await createMember(a, "SUBCONTRACTOR", [{ projectId: project.id }]);
@@ -512,6 +517,9 @@ beforeAll(async () => {
     map: { map: aMap.id, gate: aGate.id, crane: aCrane.id, deviation: aObjectDeviation.id, bObject: bObject.id },
     sub: { subcontractor: aSub.id, member: aSubMember.membershipId, activity: activity.id, bSubcontractor: bSub.id, bMember: bSubMember.membershipId },
     wh: {
+      partial: whPartial.id,
+      shipment: whPartialView.shipments[0].id,
+      photo: whPartialView.shipments[0].photos[0].id,
       warehouse: aWh.id,
       item: aWhItem.id,
       draft: whDraft.id,
@@ -1612,7 +1620,7 @@ const cases: Record<string, Case> = {
   "warehouseItem.archive": () => expectNotFound(warehouseItemService.archive(w.bCtx, w.wh.item)),
   "warehouseItem.recordMovement": async () => {
     await expectNotFound(warehouseItemService.recordMovement(w.bCtx, w.wh.item, { kind: "ADJUSTMENT", quantity: "-50", note: "Hijacked" }));
-    expect((await db.warehouseItem.findUniqueOrThrow({ where: { id: w.wh.item } })).balance.toString()).toBe("98");
+    expect((await db.warehouseItem.findUniqueOrThrow({ where: { id: w.wh.item } })).balance.toString()).toBe("97");
   },
   "warehouseItem.movements": () => expectNotFound(warehouseItemService.movements(w.bCtx, w.wh.item)),
   "warehouseOrder.list": async () => {
@@ -1640,6 +1648,12 @@ const cases: Record<string, Case> = {
   "warehouseOrder.ship": () => expectNotFound(warehouseOrderService.ship(w.bCtx, w.wh.confirmed, { lines: [{ lineId: w.wh.confirmedLine, quantity: "1" }] })),
   "warehouseOrder.receive": () => expectNotFound(warehouseOrderService.receive(w.bCtx, w.wh.shipped, { lines: [{ lineId: w.wh.shippedLine, quantity: "2" }] })),
   "warehouseOrder.cancel": () => expectNotFound(warehouseOrderService.cancel(w.bCtx, w.wh.submitted, { note: "Hijacked" })),
+  "warehouseOrder.closeRemainder": async () => {
+    await expectNotFound(warehouseOrderService.closeRemainder(w.bCtx, w.wh.partial, { note: "Hijacked" }));
+    expect((await db.warehouseOrder.findUniqueOrThrow({ where: { id: w.wh.partial } })).status).toBe("PARTIAL");
+  },
+  "warehouseOrder.addReceiptPhotos": () => expectNotFound(warehouseOrderService.addReceiptPhotos(w.bCtx, w.wh.shipment, [{ fileName: "b.png", bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4]) }])),
+  "warehouseOrder.receiptPhoto": () => expectNotFound(warehouseOrderService.receiptPhoto(w.bCtx, w.wh.photo)),
   "warehouseOrder.bookGateSlot": () => expectNotFound(warehouseOrderService.bookGateSlot(w.bCtx, w.wh.confirmed, { gateId: w.wh.bSite, startTime: "08:00" })),
   // ── Subcontractor task list (ADR 0039) ──────────────────────────
   "subcontractor.list": async () => {

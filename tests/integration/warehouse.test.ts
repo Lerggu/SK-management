@@ -256,3 +256,84 @@ describe("gate slot", () => {
     await expect(warehouseOrderService.bookGateSlot(logistics, id, { gateId: gate.id, startTime: "10:00" })).rejects.toMatchObject({ fieldErrors: { _form: ["warehouse.slotAlreadyBooked"] } });
   });
 });
+
+describe("partial deliveries and receipt photos", () => {
+  const png = (n: number) => ({ fileName: `kuva${n}.png`, bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, n]) });
+  const confirmed = async (cableQty: string, trayQty: string) => {
+    const { id } = await warehouseOrderService.create(supervisor, { siteId, warehouseId, lines: [{ itemId: cable, quantity: cableQty }, { itemId: tray, quantity: trayQty }] });
+    await warehouseOrderService.submit(supervisor, id);
+    await warehouseOrderService.approve(logistics, id);
+    const lines = (await warehouseOrderService.get(store, id)).lines;
+    await warehouseOrderService.confirm(store, id, { deliveryDate: "2026-12-22", lines: lines.map((l) => ({ lineId: l.id, quantity: l.requestedQty })) });
+    const [c, tr] = [lines.find((l) => l.item.id === cable)!.id, lines.find((l) => l.item.id === tray)!.id];
+    return { id, c, tr };
+  };
+
+  it("the warehouse ships in parts; each shipment is received on its own and the order stays partial until the rest arrives", async () => {
+    const { id, c, tr } = await confirmed("100", "10");
+    const before = await balance(cable);
+    // First shipment: part of the cable, none of the trays.
+    const first = await warehouseOrderService.ship(store, id, { lines: [{ lineId: c, quantity: "60" }, { lineId: tr, quantity: "0" }] });
+    expect(first).toMatchObject({ status: "SHIPPED", shipment: 1, final: false });
+    expect(Number(await balance(cable))).toBe(Number(before) - 60);
+
+    // The site acknowledges only this shipment's lines, with photos.
+    await expect(warehouseOrderService.receive(supervisor, id, { lines: [{ lineId: c, quantity: "60" }, { lineId: tr, quantity: "0" }] })).rejects.toBeInstanceOf(ValidationError);
+    const r1 = await warehouseOrderService.receive(supervisor, id, { lines: [{ lineId: c, quantity: "60" }] }, [png(1), png(2)]);
+    expect(r1.status).toBe("PARTIAL");
+    let o = await warehouseOrderService.get(supervisor, id);
+    expect(o.lines.find((l) => l.id === c)).toMatchObject({ shippedQty: "60", receivedQty: "60", remainingQty: "40" });
+    expect(o.lines.find((l) => l.id === tr)).toMatchObject({ shippedQty: null, remainingQty: "10" });
+    expect(o.shipments).toHaveLength(1);
+    expect(o.shipments[0].photos.map((p) => p.fileName)).toEqual(["kuva1.png", "kuva2.png"]);
+    expect(o.can.cancel).toBe(false); // part has already arrived
+
+    // The warehouse sees the photos; the next shipment cannot exceed what is left.
+    const photo = await warehouseOrderService.receiptPhoto(store, o.shipments[0].photos[0].id);
+    expect(photo.contentType).toBe("image/png");
+    expect((await warehouseOrderService.get(store, id)).can.ship).toBe(true);
+    await expect(warehouseOrderService.ship(store, id, { lines: [{ lineId: c, quantity: "41" }, { lineId: tr, quantity: "10" }] })).rejects.toBeInstanceOf(ValidationError);
+    const second = await warehouseOrderService.ship(store, id, { lines: [{ lineId: c, quantity: "40" }, { lineId: tr, quantity: "10" }] });
+    expect(second).toMatchObject({ shipment: 2, final: true }); // nothing left → last one
+
+    // A shortage in the second shipment still needs a note; then the order is received.
+    await expect(warehouseOrderService.receive(supervisor, id, { lines: [{ lineId: c, quantity: "38" }, { lineId: tr, quantity: "10" }] })).rejects.toBeInstanceOf(ValidationError);
+    expect((await warehouseOrderService.receive(supervisor, id, { lines: [{ lineId: c, quantity: "38", note: "2 m vaurioitunut" }, { lineId: tr, quantity: "10" }] })).status).toBe("RECEIVED");
+    o = await warehouseOrderService.get(supervisor, id);
+    expect(o.lines.find((l) => l.id === c)).toMatchObject({ shippedQty: "100", receivedQty: "98" });
+    expect(o.shipments.map((s) => [s.number, s.receivedAt !== null])).toEqual([[1, true], [2, true]]);
+    expect(o.shortages).toEqual([c]);
+
+    // Shipments and photos are evidence: the database refuses changes.
+    await expect(db.warehouseShipmentLine.updateMany({ where: { orderId: id }, data: { shippedQty: 1 } })).rejects.toThrow(/cannot change/);
+    await expect(db.warehouseReceiptPhoto.deleteMany({ where: { shipmentId: o.shipments[0].id } })).rejects.toThrow(/append-only/);
+  });
+
+  it("a last shipment marked final closes the order; otherwise the rest can be closed with a reason", async () => {
+    const a = await confirmed("10", "4");
+    await warehouseOrderService.ship(store, a.id, { final: "on", lines: [{ lineId: a.c, quantity: "5" }, { lineId: a.tr, quantity: "4" }] });
+    expect((await warehouseOrderService.receive(supervisor, a.id, { lines: [{ lineId: a.c, quantity: "5" }, { lineId: a.tr, quantity: "4" }] })).status).toBe("RECEIVED");
+
+    const b = await confirmed("10", "4");
+    await warehouseOrderService.ship(store, b.id, { lines: [{ lineId: b.c, quantity: "5" }, { lineId: b.tr, quantity: "0" }] });
+    await warehouseOrderService.receive(supervisor, b.id, { lines: [{ lineId: b.c, quantity: "5" }] });
+    // The site does not close it; the warehouse (or the logistics manager) does, saying why.
+    await expect(warehouseOrderService.closeRemainder(supervisor, b.id, { note: "Ei tarvita" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(warehouseOrderService.closeRemainder(store, b.id, { note: "" })).rejects.toBeInstanceOf(ValidationError);
+    expect((await warehouseOrderService.closeRemainder(store, b.id, { note: "Hyllyt loppuneet" })).status).toBe("RECEIVED");
+    const audit = await db.auditEvent.findFirstOrThrow({ where: { entityId: b.id, action: "warehouse_order.close_remainder" } });
+    expect(JSON.stringify(audit.after)).toContain(b.tr);
+  });
+
+  it("the site adds more photos to a received shipment; others cannot, and a photo must be an image", async () => {
+    const { id, c, tr } = await confirmed("3", "1");
+    await warehouseOrderService.ship(store, id, { lines: [{ lineId: c, quantity: "3" }, { lineId: tr, quantity: "1" }] });
+    await warehouseOrderService.receive(supervisor, id, { lines: [{ lineId: c, quantity: "3" }, { lineId: tr, quantity: "1" }] });
+    const shipmentId = (await warehouseOrderService.get(supervisor, id)).shipments[0].id;
+    expect((await warehouseOrderService.addReceiptPhotos(supervisor, shipmentId, [png(9)])).ids).toHaveLength(1);
+    await expect(warehouseOrderService.addReceiptPhotos(store, shipmentId, [png(8)])).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(warehouseOrderService.addReceiptPhotos(employee, shipmentId, [png(8)])).rejects.toBeInstanceOf(NotFoundError);
+    await expect(warehouseOrderService.addReceiptPhotos(supervisor, shipmentId, [{ fileName: "x.pdf", bytes: new TextEncoder().encode("%PDF-1.4") }])).rejects.toBeInstanceOf(ValidationError);
+    await expect(warehouseOrderService.addReceiptPhotos(supervisor, shipmentId, Array.from({ length: 10 }, (_, i) => png(i)))).rejects.toMatchObject({ fieldErrors: { photos: ["warehouse.tooManyPhotos"] } });
+  });
+});

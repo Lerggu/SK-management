@@ -45,6 +45,7 @@ const NEXT_PARTY: Partial<Record<OrderStep, "approvers" | "warehouse" | "site">>
   reject: "site",
   cancel: "warehouse",
   receive: "warehouse",
+  closeRemainder: "site",
 };
 
 /**

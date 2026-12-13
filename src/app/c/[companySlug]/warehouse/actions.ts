@@ -53,7 +53,7 @@ export async function updateOrderAction(slug: string, orderId: string, _: Action
   return r;
 }
 
-type Step = "submit" | "approve" | "reject" | "decline" | "cancel";
+type Step = "submit" | "approve" | "reject" | "decline" | "cancel" | "closeRemainder";
 
 /** Status steps without quantities (with an optional or required note). */
 export async function orderStepAction(slug: string, orderId: string, step: Step, _: ActionState | null, formData: FormData): Promise<ActionState> {
@@ -64,6 +64,7 @@ export async function orderStepAction(slug: string, orderId: string, step: Step,
     else if (step === "approve") await warehouseOrderService.approve(ctx, orderId, { note });
     else if (step === "reject") await warehouseOrderService.reject(ctx, orderId, { note });
     else if (step === "decline") await warehouseOrderService.decline(ctx, orderId, { note });
+    else if (step === "closeRemainder") await warehouseOrderService.closeRemainder(ctx, orderId, { note });
     else await warehouseOrderService.cancel(ctx, orderId, { note });
   });
   refresh(slug);
@@ -81,16 +82,30 @@ export async function confirmOrderAction(slug: string, orderId: string, _: Actio
   return r;
 }
 
+/** Photos from a multi-file input (empty picks are skipped). */
+async function readPhotos(formData: FormData, name = "photos") {
+  const out: { fileName: string; bytes: Uint8Array }[] = [];
+  for (const f of formData.getAll(name)) {
+    if (typeof f === "string" || f.size === 0) continue;
+    out.push({ fileName: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+  }
+  return out;
+}
+
 export async function shipOrderAction(slug: string, orderId: string, _: ActionState | null, formData: FormData): Promise<ActionState> {
   const ctx = await requireCompanyContext(slug);
-  const r = await runAction(formData, () => warehouseOrderService.ship(ctx, orderId, { note: str(formData, "note"), lines: lineInput(formData).map(({ lineId, quantity }) => ({ lineId, quantity })) }).then(() => undefined));
+  const r = await runAction(formData, () =>
+    warehouseOrderService.ship(ctx, orderId, { note: str(formData, "note"), final: str(formData, "final"), lines: lineInput(formData).map(({ lineId, quantity }) => ({ lineId, quantity })) }).then(() => undefined),
+  );
   refresh(slug);
   return r;
 }
 
 export async function receiveOrderAction(slug: string, orderId: string, _: ActionState | null, formData: FormData): Promise<ActionState> {
   const ctx = await requireCompanyContext(slug);
-  const r = await runAction(formData, () => warehouseOrderService.receive(ctx, orderId, { note: str(formData, "note"), createBatches: str(formData, "createBatches"), lines: lineInput(formData) }).then(() => undefined));
+  const r = await runAction(formData, async () => {
+    await warehouseOrderService.receive(ctx, orderId, { note: str(formData, "note"), createBatches: str(formData, "createBatches"), lines: lineInput(formData) }, await readPhotos(formData));
+  });
   refresh(slug);
   return r;
 }
@@ -150,5 +165,15 @@ export async function bookGateSlotAction(slug: string, orderId: string, _: Actio
   );
   refresh(slug);
   revalidatePath(`/c/${slug}/logistics`, "layout");
+  return r;
+}
+
+/** More photos of an arrived shipment (damage, waybill). */
+export async function addReceiptPhotosAction(slug: string, shipmentId: string, _: ActionState | null, formData: FormData): Promise<ActionState> {
+  const ctx = await requireCompanyContext(slug);
+  const r = await runAction(formData, async () => {
+    await warehouseOrderService.addReceiptPhotos(ctx, shipmentId, await readPhotos(formData));
+  });
+  refresh(slug);
   return r;
 }

@@ -155,6 +155,20 @@ async function whOrder(stage: WhStage) {
   return { id, lineId };
 }
 
+/** A partly delivered order (2 confirmed, 1 shipped and received with a photo). */
+async function whPartial() {
+  const o = f.t.ownerCtx;
+  const { id } = await warehouseOrderService.create(o, { siteId: f.site, warehouseId: f.warehouse, lines: [{ itemId: f.whItem, quantity: "2" }] });
+  const lineId = (await warehouseOrderService.get(o, id)).lines[0].id;
+  await warehouseOrderService.submit(o, id);
+  await warehouseOrderService.approve(o, id);
+  await warehouseOrderService.confirm(o, id, { deliveryDate: "2026-12-20", lines: [{ lineId, quantity: "2" }] });
+  await warehouseOrderService.ship(o, id, { lines: [{ lineId, quantity: "1" }] });
+  await warehouseOrderService.receive(o, id, { lines: [{ lineId, quantity: "1" }] }, [{ fileName: "r.png", bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 5]) }]);
+  const shipment = (await warehouseOrderService.get(o, id)).shipments[0];
+  return { id, shipmentId: shipment.id, photoId: shipment.photos[0].id };
+}
+
 let f: F;
 const ctxs = new Map<Role, RequestContext>();
 
@@ -182,6 +196,8 @@ const ALLOWED_WRITES: Record<string, Role[]> = {
   "warehouseOrder.confirm": ["CUSTOMER_WAREHOUSE"],
   "warehouseOrder.decline": ["CUSTOMER_WAREHOUSE"],
   "warehouseOrder.ship": ["CUSTOMER_WAREHOUSE"],
+  // …and closes the rest of a partly delivered order it cannot deliver.
+  "warehouseOrder.closeRemainder": ["CUSTOMER_WAREHOUSE"],
   "company.rememberCompany": ["CLIENT", "CLIENT_APPROVER", "SUBCONTRACTOR", "CUSTOMER_WAREHOUSE"],
 };
 
@@ -249,6 +265,9 @@ const CALLS: Record<string, Call> = {
     const o = await whOrder("SHIPPED");
     return warehouseOrderService.receive(c, o.id, { lines: [{ lineId: o.lineId, quantity: "1" }] });
   }),
+  "warehouseOrder.closeRemainder": w("warehouseOrder", async (c) => warehouseOrderService.closeRemainder(c, (await whPartial()).id, { note: "Loput eivät tule" })),
+  "warehouseOrder.addReceiptPhotos": w("warehouseOrder", async (c) => warehouseOrderService.addReceiptPhotos(c, (await whPartial()).shipmentId, [{ fileName: "x.png", bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 6]) }])),
+  "warehouseOrder.receiptPhoto": r("warehouseOrder", async (c) => warehouseOrderService.receiptPhoto(c, (await whPartial()).photoId)),
   "warehouseOrder.bookGateSlot": w("warehouseOrder", async (c) => warehouseOrderService.bookGateSlot(c, (await whOrder("CONFIRMED")).id, { gateId: f.gate, startTime: "08:00" })),
   "warehouseOrder.cancel": w("warehouseOrder", async (c) => warehouseOrderService.cancel(c, (await whOrder("SUBMITTED")).id, { note: "Peru" })),
   "production.siteMap.view": r("siteMap", (c) => siteMapService.view(c, { siteId: f.site })),

@@ -79,3 +79,50 @@ test("the customer's warehouse records goods into its stock", async ({ browser }
   await item.getByRole("button", { name: "Kirjaa" }).click();
   await expect(item.getByTestId("item-balance")).toHaveText(`${before + 2} kpl`);
 });
+
+test("a partial delivery: the site photographs the first shipment, the warehouse closes the rest", async ({ browser }, testInfo) => {
+  const viewport = testInfo.project.use.viewport ?? null;
+  const site = await as(browser, "supervisor", viewport);
+  await site.goto("/c/sk-infra-demo/warehouse/new");
+  const form = site.getByTestId("warehouse-order-form");
+  await form.getByLabel("Työmaa").selectOption({ label: "NDC-001 · Data Hall A" });
+  await form.getByLabel("Nimike 1").selectOption({ label: "KH-300 · Kaapelihylly 300 mm, 3 m (kpl)" });
+  await form.getByLabel("Määrä 1").fill("10");
+  await form.getByRole("button", { name: "Tallenna luonnos" }).click();
+  await expect(site).toHaveURL(/\/warehouse\/orders\/[0-9a-f-]+$/);
+  const orderUrl = site.url();
+  await site.getByRole("button", { name: "Lähetä hyväksyttäväksi" }).click();
+  await expect(site.locator('[data-status="SUBMITTED"]')).toBeVisible();
+
+  const logistics = await as(browser, "logistics", viewport);
+  await logistics.goto(orderUrl);
+  await logistics.getByTestId("approve-form").getByRole("button", { name: "Hyväksy" }).click();
+  await expect(logistics.locator('[data-status="APPROVED"]')).toBeVisible();
+
+  // The warehouse has only 4 trays at hand now: the first shipment.
+  const store = await as(browser, "warehouse", viewport);
+  await store.goto(orderUrl);
+  await store.getByTestId("confirm-form").getByRole("button", { name: "Vahvista" }).click();
+  await expect(store.locator('[data-status="CONFIRMED"]')).toBeVisible();
+  await store.getByTestId("ship-form").getByLabel(/^KH-300/).fill("4");
+  await store.getByTestId("ship-form").getByRole("button", { name: "Merkitse toimitetuksi" }).click();
+  await expect(store.locator('[data-status="SHIPPED"]')).toBeVisible();
+
+  // The site acknowledges the first shipment with a photo of the waybill.
+  await site.reload();
+  const receive = site.getByTestId("receive-form");
+  await expect(receive.getByLabel("KH-300 (kpl)")).toHaveValue("4");
+  await receive.getByLabel("Kuvat").setInputFiles({ name: "rahtikirja.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a00", "hex") });
+  await receive.getByRole("button", { name: "Kuittaa vastaanotetuksi" }).click();
+  await expect(site.locator('[data-status="PARTIAL"]')).toBeVisible();
+  await expect(site.locator('[data-shipment="1"]').getByTestId("receipt-photos").getByRole("img", { name: "rahtikirja.png" })).toBeVisible();
+  await expect(site.locator('[data-line="KH-300"]')).toContainText("6 kpl"); // still to come
+
+  // No more trays will come: the warehouse closes the rest with a reason.
+  await store.reload();
+  await expect(store.getByTestId("ship-form").getByLabel(/^KH-300/)).toHaveValue("6");
+  const close = store.getByTestId("close-remainder-form");
+  await close.getByLabel("Kirjoita syy").fill("Hyllyt loppuneet valmistajalta");
+  await close.getByRole("button", { name: "Sulje loput" }).click();
+  await expect(store.locator('[data-status="RECEIVED"]')).toBeVisible();
+});
