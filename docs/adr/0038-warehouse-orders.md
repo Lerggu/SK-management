@@ -57,7 +57,11 @@ A database guard enforces the same transitions, keeps a closed order unchanged a
 
     The person who took the step is not e-mailed, and a mail failure never undoes the step.
   - **Receipt into material batches:** when acknowledging receipt, a site person with `material.manage` can also record the received lines as material batches on the site. There is one batch per line (code `VT-0001-1` …, status RECEIVED), so the goods continue in the V5 material flow. Batches keep one decimal; the exact quantity stays on the order.
+- **Addendum 2026-12-13: gate slot.** Once the warehouse has confirmed the delivery date, the logistics manager (`warehouse.approve` and `delivery.manage`) books a gate slot from the order page.
+  - The booking creates a normal delivery in the site's gate schedule on that date, with the warehouse as supplier and the order number and lines as the material.
+  - Gate hours and overlaps are checked as for any delivery.
+  - The order links to the delivery (`warehouse_orders.delivery_id`, one order per delivery), and the order page shows the gate and time.
+  - Audited as `warehouse_order.gate_slot`.
 - **Not linked yet** (later, if wanted):
-  - a shipment does not create a gate slot (`deliveries`) automatically;
   - no partial deliveries: a line is shipped once and received once (a shortage is recorded, a new order covers the rest);
   - no photos on receipt.

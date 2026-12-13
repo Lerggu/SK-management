@@ -1640,6 +1640,7 @@ const cases: Record<string, Case> = {
   "warehouseOrder.ship": () => expectNotFound(warehouseOrderService.ship(w.bCtx, w.wh.confirmed, { lines: [{ lineId: w.wh.confirmedLine, quantity: "1" }] })),
   "warehouseOrder.receive": () => expectNotFound(warehouseOrderService.receive(w.bCtx, w.wh.shipped, { lines: [{ lineId: w.wh.shippedLine, quantity: "2" }] })),
   "warehouseOrder.cancel": () => expectNotFound(warehouseOrderService.cancel(w.bCtx, w.wh.submitted, { note: "Hijacked" })),
+  "warehouseOrder.bookGateSlot": () => expectNotFound(warehouseOrderService.bookGateSlot(w.bCtx, w.wh.confirmed, { gateId: w.wh.bSite, startTime: "08:00" })),
   // ── Subcontractor task list (ADR 0039) ──────────────────────────
   "subcontractor.list": async () => {
     const ids = (await subcontractorService.list(w.bCtx)).map((s) => s.id);

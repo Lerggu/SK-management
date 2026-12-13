@@ -6,10 +6,12 @@ import { canAccessProject, projectIdsWithPermission, projectPermissions, type Re
 import { WarehouseRepo } from "./repo";
 import { notifyOrderStep } from "./notify";
 import { materialBatchService } from "@/modules/lifting/material.service";
+import { deliveryService } from "@/modules/logistics/logistics.service";
 import { canStep, checkLineQuantities, CLOSED_STATUSES, nextStatus, OPEN_STATUSES, orderCode, shortages, type OrderStatus, type OrderStep } from "./rules";
 import {
   confirmSchema,
   decisionSchema,
+  gateSlotSchema,
   itemSchema,
   orderListSchema,
   orderSchema,
@@ -21,6 +23,7 @@ import {
   warehouseUpdateSchema,
   type ConfirmInput,
   type DecisionInput,
+  type GateSlotInput,
   type ItemInput,
   type OrderInput,
   type OrderListInput,
@@ -157,8 +160,14 @@ function viewOrder(ctx: RequestContext, order: NonNullable<Awaited<ReturnType<Wa
       receivedQty: q(l.receivedQty),
       receiptNote: l.receiptNote,
     })),
+    delivery: order.delivery ? { id: order.delivery.id, slotStart: order.delivery.slotStart, slotEnd: order.delivery.slotEnd, status: order.delivery.status, gate: order.delivery.gate.name } : null,
     shortages: shortages(order.lines),
-    can: { ...orderActions(status, can), createBatches: can.order && projectPermissions(ctx, order.projectId).has("material.manage") },
+    can: {
+      ...orderActions(status, can),
+      createBatches: can.order && projectPermissions(ctx, order.projectId).has("material.manage"),
+      // The logistics manager books the arrival once the warehouse has confirmed the date.
+      bookGateSlot: (status === "CONFIRMED" || status === "SHIPPED") && !order.deliveryId && !!order.deliveryDate && can.approve && projectPermissions(ctx, order.projectId).has("delivery.manage"),
+    },
   };
 }
 
@@ -521,6 +530,37 @@ export const warehouseOrderService = {
       }
     }
     return { ...result, batches };
+  },
+
+  /**
+   * Books a gate slot for a confirmed order on its delivery date: a normal
+   * delivery in the site's gate schedule (gate hours and overlaps checked by
+   * the delivery service), linked to the order.
+   */
+  async bookGateSlot(ctx: RequestContext, orderId: string, input: GateSlotInput) {
+    const data = parseInput(gateSlotSchema, input);
+    const repo = new WarehouseRepo(readClient(), ctx.company.id);
+    const { order } = await loadOrder(repo, ctx, orderId, "approve");
+    if (!(order.status === "CONFIRMED" || order.status === "SHIPPED") || !order.deliveryDate) throw new ValidationError({ _form: ["warehouse.wrongStatus"] });
+    if (order.deliveryId) throw new ValidationError({ _form: ["warehouse.slotAlreadyBooked"] });
+    const code = orderCode(order.number);
+    const summary = order.lines.map((l) => `${l.item.code} ${(l.confirmedQty ?? l.requestedQty).toString().replace(".", ",")} ${l.item.unit}`).join(", ");
+    const delivery = await deliveryService.create(ctx, {
+      siteId: order.siteId,
+      gateId: data.gateId,
+      supplier: [order.warehouse.name, order.warehouse.ownerName].filter(Boolean).join(" / ").slice(0, 120),
+      material: `${code}: ${summary}`.slice(0, 200),
+      quantity: `${order.lines.length} riviä`,
+      date: order.deliveryDate.toISOString().slice(0, 10),
+      startTime: data.startTime,
+      slots: data.slots,
+      notes: code,
+    });
+    return runInTransaction(async (tx) => {
+      await new WarehouseRepo(tx, ctx.company.id).updateOrder(order.id, { deliveryId: delivery.id, updatedById: ctx.user.id });
+      await writeAudit(tx, ctx, { action: "warehouse_order.gate_slot", entityType: "warehouse_order", entityId: order.id, after: { deliveryId: delivery.id, gateId: data.gateId, startTime: data.startTime, slots: data.slots } });
+      return { id: order.id, deliveryId: delivery.id };
+    });
   },
 
   /** Cancels an order before the goods leave the warehouse. */

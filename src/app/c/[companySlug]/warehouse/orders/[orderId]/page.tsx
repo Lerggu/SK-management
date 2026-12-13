@@ -5,13 +5,14 @@ import { Pencil } from "lucide-react";
 import { warehouseOrderService } from "@/modules/warehouse/service";
 import { todayInDisplayZone } from "@/platform/i18n/config";
 import { Button } from "@/ui/components/button";
-import { ActionButton, ActionForm, CheckboxField, SubmitButton, TextareaField, TextField } from "@/ui/components/form";
+import { ActionButton, ActionForm, CheckboxField, SelectField, SubmitButton, TextareaField, TextField } from "@/ui/components/form";
 import { DetailList, PageHeader, Section } from "@/ui/components/page";
 import { StatusBadge } from "@/ui/components/status-badge";
 import { fmtDate, fmtDateTime, isoDate } from "@/ui/format";
 import { cn } from "@/ui/lib/utils";
 import { loadOr404, requireCompanyContext } from "@/app/_lib/context";
-import { confirmOrderAction, orderStepAction, receiveOrderAction, shipOrderAction } from "../../actions";
+import { bookGateSlotAction, confirmOrderAction, orderStepAction, receiveOrderAction, shipOrderAction } from "../../actions";
+import { logisticsLocationService } from "@/modules/logistics/logistics.service";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("warehouse"))("title") };
@@ -25,6 +26,7 @@ export default async function WarehouseOrderPage({ params }: { params: Promise<{
   const ctx = await requireCompanyContext(companySlug);
   const [o, t, format] = await Promise.all([loadOr404(warehouseOrderService.get(ctx, orderId)), getTranslations("warehouse"), getFormatter()]);
   const base = `/c/${companySlug}/warehouse`;
+  const gates = o.can.bookGateSlot ? (await logisticsLocationService.list(ctx, o.site.id)).locations.filter((l) => l.kind === "GATE" && !l.archivedAt) : [];
   const step = (name: "submit" | "approve" | "reject" | "decline" | "cancel") => orderStepAction.bind(null, companySlug, o.id, name);
   const showBalance = o.lines.some((l) => l.balance !== null);
   const qty = (v: string | null, unit: string) => (v === null ? "–" : `${v.replace(".", ",")} ${unit}`);
@@ -68,6 +70,7 @@ export default async function WarehouseOrderPage({ params }: { params: Promise<{
               { label: t("warehouse"), value: [o.warehouse.name, o.warehouse.ownerName].filter(Boolean).join(" · ") },
               { label: t("neededBy"), value: o.neededBy ? fmtDate(format, o.neededBy) : null },
               { label: t("deliveryDate"), value: o.deliveryDate ? fmtDate(format, o.deliveryDate) : null },
+              { label: t("gateSlot"), value: o.delivery ? `${o.delivery.gate}, ${fmtDateTime(format, o.delivery.slotStart)}` : null },
               { label: t("note"), value: o.note },
               { label: t("decisionNote"), value: o.decisionNote },
               { label: t("warehouseNote"), value: o.warehouseNote },
@@ -144,6 +147,22 @@ export default async function WarehouseOrderPage({ params }: { params: Promise<{
               <TextareaField name="note" label={t("warehouseNote")} rows={2} defaultValue={o.warehouseNote} />
               <SubmitButton>{t("ship")}</SubmitButton>
             </ActionForm>
+          </Section>
+        )}
+
+        {o.can.bookGateSlot && (
+          <Section title={t("gateSlot")}>
+            <p className="mb-3 text-sm text-muted-foreground">{t("gateSlotHint")}</p>
+            {gates.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("noGates")}</p>
+            ) : (
+              <ActionForm action={bookGateSlotAction.bind(null, companySlug, o.id)} className="grid gap-2 sm:grid-cols-[1fr_8rem_10rem_auto] sm:items-end" data-testid="gate-slot-form">
+                <SelectField name="gateId" label={t("gate")} options={gates.map((g) => ({ value: g.id, label: g.name }))} defaultValue={gates[0].id} />
+                <TextField name="startTime" label={t("startTime")} type="time" step={1800} defaultValue="08:00" required />
+                <SelectField name="slots" label={t("slots")} options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: `${n * 30} min` }))} defaultValue="1" />
+                <SubmitButton>{t("bookSlot")}</SubmitButton>
+              </ActionForm>
+            )}
           </Section>
         )}
 
