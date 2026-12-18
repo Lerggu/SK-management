@@ -1,3 +1,4 @@
+import { todayInDisplayZone } from "@/platform/i18n/config";
 import { readClient, runInTransaction } from "@/platform/db";
 import { AppError, ForbiddenError, NotFoundError, ValidationError } from "@/platform/errors";
 import { writeAudit } from "@/platform/audit";
@@ -280,7 +281,7 @@ export const logisticsAiService = {
           maxToolRounds: MAX_TOOL_ROUNDS,
           executeTool: async (name) => {
             if (name !== "logistics_risks") throw new Error(`Unknown tool ${name}`);
-            return { today: new Date().toISOString(), horizonDays: RISK_HORIZON_DAYS, facts };
+            return { today: todayInDisplayZone(), horizonDays: RISK_HORIZON_DAYS, facts };
           },
         });
         const metered = meteredFields(output, provider);

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
+import { fmtIsoDate } from "@/ui/format";
 import { QrCode } from "lucide-react";
 import { liftingAccessoryService } from "@/modules/lifting/lift.service";
 import { ACCESSORY_KINDS } from "@/modules/lifting/schemas";
@@ -19,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AccessoriesPage({ params }: { params: Promise<{ companySlug: string }> }) {
   const { companySlug } = await params;
   const ctx = await requireCompanyContext(companySlug);
-  const [rows, t] = await Promise.all([loadOr404(liftingAccessoryService.list(ctx)), getTranslations("lifting")]);
+  const [rows, t, format] = await Promise.all([loadOr404(liftingAccessoryService.list(ctx)), getTranslations("lifting"), getFormatter()]);
   const manage = holdsAnywhere(ctx, "lift.plan.manage");
   const base = `/c/${companySlug}/lifting`;
   const due = rows.filter((a) => a.inspectionDue).length;
@@ -53,7 +54,7 @@ export default async function AccessoriesPage({ params }: { params: Promise<{ co
                   href={`${base}/accessories/${a.id}`}
                   title={`${a.code} · ${a.name}`}
                   subtitle={`${t(`accessoryKinds.${a.kind}`)} · WLL ${a.wllKg} kg`}
-                  meta={`${t("inspection")}: ${a.nextInspectionDate ?? "–"}`}
+                  meta={`${t("inspection")}: ${fmtIsoDate(format, a.nextInspectionDate)}`}
                   badge={a.inspectionDue ? <StatusBadge status="REJECTED" label={t("inspectionDue")} /> : <StatusBadge status={a.status} label={t(`accessoryStatuses.${a.status}`)} />}
                 />
               ))}

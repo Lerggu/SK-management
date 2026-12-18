@@ -13,6 +13,7 @@
  * Every AI call is recorded as a marketing run with its cost; runs stop once
  * the month's marketing AI budget is used.
  */
+import { todayInDisplayZone } from "@/platform/i18n/config";
 import { randomBytes } from "node:crypto";
 import { db, readClient, runInTransaction, withTenantScope } from "@/platform/db";
 import { writeAudit } from "@/platform/audit";
@@ -279,7 +280,7 @@ function toFinding(p: DiscoveredProject, focus: DiscoveryFocus): Finding | null 
 
 async function discoverWeb(scope: MarketingScope, opts: AgentOptions, focus: DiscoveryFocus, countries: string[]) {
   const repo = new MarketingRepo(readClient(), scope.companyId);
-  const today = (opts.now ?? new Date()).toISOString().slice(0, 10);
+  const today = todayInDisplayZone(opts.now ?? new Date());
   const settings = await settingsOf(repo);
   const search = getWebSearch();
   const { system, prompt } = discoveryPrompt(focus, { countries, today, known: await repo.knownTitles(), watchCompanies: settings.watchCompanies, googleSearch: !!search });
@@ -355,8 +356,7 @@ export async function draftLetters(scope: MarketingScope, opts: AgentOptions & {
   return withTenantScope(scope, async () => {
     const repo = new MarketingRepo(readClient(), scope.companyId);
     const [settings, company] = await Promise.all([settingsOf(repo), repo.getCompany()]);
-    const minScore = opts.leadId ? 0 : settings.minScore;
-    const candidates = (await repo.contactsNeedingLetters(minScore, DRAFTS_PER_RUN * 3)).filter((c) => !opts.leadId || c.leadId === opts.leadId).slice(0, DRAFTS_PER_RUN);
+    const candidates = await repo.contactsNeedingLetters(settings.minScore, DRAFTS_PER_RUN, opts.leadId);
     let drafted = 0;
     let error: string | undefined;
     for (const c of candidates) {

@@ -49,7 +49,7 @@ export default async function TaktPage({ params }: { params: Promise<{ companySl
               const next = p.areas === 0 || p.workPackages === 0 ? "structure" : p.plans === 0 ? "plan" : null;
               return (
                 <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3" data-project={p.code}>
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 basis-full sm:flex-1 sm:basis-0">
                     <span className="font-medium">
                       {p.code} · {p.name}
                     </span>

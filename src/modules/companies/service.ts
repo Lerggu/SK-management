@@ -268,8 +268,9 @@ export const companyAdminService = {
         entityId: membership.id,
         after: { email: user.email, status: "INVITED", roles: roles.map((r) => r.key) },
       });
-      // Project role: an external role when one was chosen (portal access), otherwise the first role.
-      const projectRole = roles.find((r) => r.templateKey !== null && EXTERNAL_TEMPLATE_KEYS.has(r.templateKey)) ?? roles[0];
+      // Project role: an external role when one was chosen (portal access), otherwise the first
+      // role as chosen in the form (the database returns the roles in no particular order).
+      const projectRole = roles.find((r) => r.templateKey !== null && EXTERNAL_TEMPLATE_KEYS.has(r.templateKey)) ?? roles.find((r) => r.id === data.roleIds[0]) ?? roles[0];
       for (const project of projects) {
         const pm = await repo.createProjectMembership(project.id, user.id, projectRole.id, ctx.user.id);
         await writeAudit(tx, ctx, {

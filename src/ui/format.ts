@@ -12,6 +12,11 @@ export function fmtDate(format: Formatter, d: Date | null | undefined): string {
   return d ? format.dateTime(d, { dateStyle: "medium", timeZone: "UTC" }) : "–";
 }
 
+/** A date-only string "YYYY-MM-DD" (as services return calendar days) in the display format. */
+export function fmtIsoDate(format: Formatter, iso: string | null | undefined): string {
+  return iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? fmtDate(format, new Date(`${iso}T00:00:00Z`)) : "–";
+}
+
 export function fmtDateTime(format: Formatter, d: Date | null | undefined): string {
   return d ? format.dateTime(d, { dateStyle: "short", timeStyle: "short" }) : "–";
 }

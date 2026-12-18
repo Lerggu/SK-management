@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { Plus } from "lucide-react";
 import { warehouseCaps, warehouseOrderService, warehouseService } from "@/modules/warehouse/service";
@@ -32,6 +33,8 @@ export default async function WarehousePage({ params, searchParams }: { params: 
     warehouseService.list(ctx),
     warehouseOrderService.options(ctx),
   ]);
+  // An external member with no warehouse to act for (client, subcontractor) has nothing here.
+  if (ctx.external && warehouses.length === 0 && orders.length === 0) notFound();
   const base = `/c/${companySlug}/warehouse`;
   // Projects where the member may set up a warehouse.
   const manageable = ctx.external ? [] : (await projectService.list(ctx)).filter((p) => warehouseCaps(ctx, p.id).manage);

@@ -5,6 +5,7 @@
  * selects explicit fields: no person names, e-mails, user ids or rates
  * (owner decision: no personal data to the AI provider).
  */
+import { todayInDisplayZone } from "@/platform/i18n/config";
 import { projectPermissions, type PermissionKey, type RequestContext } from "@/platform/authz";
 import type { AiTool } from "@/platform/ai";
 import { projectService } from "../projects/service";
@@ -31,7 +32,7 @@ const TOOLS: ToolDef[] = [
     permission: "project.view",
     async execute(ctx, projectId, repo) {
       const p = await projectService.get(ctx, projectId);
-      return { code: p.code, name: p.name, status: p.status, startDate: iso(p.startDate), endDate: iso(p.endDate), sites: await repo.siteCount(projectId), today: new Date().toISOString().slice(0, 10) };
+      return { code: p.code, name: p.name, status: p.status, startDate: iso(p.startDate), endDate: iso(p.endDate), sites: await repo.siteCount(projectId), today: todayInDisplayZone() };
     },
   },
   {

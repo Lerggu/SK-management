@@ -15,7 +15,7 @@ import { setWebSearchForTests, type SearchQuery } from "@/platform/integrations/
 import { marketingService } from "@/modules/marketing/service";
 import { companyAdminService } from "@/modules/companies/service";
 import { draftLetters, runDiscovery, runMarketingCycle, sendApproved, unsubscribeByToken, unsubscribeInfo } from "@/modules/marketing/agents";
-import { createMember, createTenant, type Tenant } from "../helpers/fixtures";
+import { createMember, createTenant, uniq, type Tenant } from "../helpers/fixtures";
 
 const notice = (n: number, title: string, extra: Partial<TedNotice> = {}): TedNotice => ({
   publicationNumber: `9000${n}-2026`,
@@ -290,6 +290,40 @@ describe("marketing agents", () => {
     expect(opp.customer.contacts.length).toBeGreaterThan(0);
     expect((await db.marketingLead.findUniqueOrThrow({ where: { id: sent.leadId } })).status).toBe("CONVERTED");
     expect(await marketingService.convertToOpportunity(t.ownerCtx, sent.leadId)).toEqual({ opportunityId });
+  });
+
+  it("drafts for one lead on request: low score, already contacted, replacing a rejected letter, never doubling", async () => {
+    const t7 = await createTenant("OneLead");
+    const s7 = { companyId: t7.companyId, organizationId: t7.organizationId };
+    await marketingService.updateSettings(t7.ownerCtx, { enabled: "", countries: ["FI"], minScore: "90", dailySendLimit: "20", intervalHours: "24", aiMonthlyBudgetEur: "40", replyToUserIds: [] });
+    setAiProviderForTests(new FakeAiProvider());
+    // Many better-scoring leads with contacts must not hide the asked lead.
+    for (let i = 0; i < 20; i++) {
+      const l = await marketingService.createLead(t7.ownerCtx, { title: `Iso hanke ${i} ${uniq("x")}`, country: "FI" });
+      await db.marketingLead.update({ where: { id: l.id }, data: { fitScore: 95 } });
+      await marketingService.addContact(t7.ownerCtx, l.id, { name: `K${i}`, email: `k${i}.${uniq("m")}@example.test` });
+    }
+    const lead = await marketingService.createLead(t7.ownerCtx, { title: `Pieni hanke ${uniq("x")}`, country: "FI" });
+    const c1 = await marketingService.addContact(t7.ownerCtx, lead.id, { name: "Eka", email: `eka.${uniq("m")}@example.test` });
+    expect((await marketingService.draftForLead(t7.ownerCtx, lead.id)).drafted).toBe(1);
+    expect((await marketingService.draftForLead(t7.ownerCtx, lead.id)).drafted).toBe(0); // a live draft is never doubled
+
+    // Rejected → a new letter can be drafted for the same contact.
+    const draft = await db.marketingMessage.findFirstOrThrow({ where: { contactId: c1.id } });
+    await marketingService.rejectMessage(t7.ownerCtx, draft.id);
+    expect((await marketingService.draftForLead(t7.ownerCtx, lead.id)).drafted).toBe(1);
+
+    // A lead that was already contacted: a contact added later gets a letter, the first does not get a second.
+    await db.marketingLead.update({ where: { id: lead.id }, data: { status: "CONTACTED" } });
+    await marketingService.addContact(t7.ownerCtx, lead.id, { name: "Toka", email: `toka.${uniq("m")}@example.test` });
+    expect((await marketingService.draftForLead(t7.ownerCtx, lead.id)).drafted).toBe(1);
+    expect(await db.marketingMessage.count({ where: { companyId: t7.companyId, leadId: lead.id, status: "DRAFT" } })).toBe(2);
+
+    // Closed leads get nothing; the scheduled run still honours the score threshold and writes nothing below it.
+    await db.marketingLead.update({ where: { id: lead.id }, data: { status: "NOT_INTERESTED" } });
+    await marketingService.addContact(t7.ownerCtx, lead.id, { name: "Kolmas", email: `kolmas.${uniq("m")}@example.test` });
+    expect((await marketingService.draftForLead(t7.ownerCtx, lead.id)).drafted).toBe(0);
+    expect((await draftLetters(s7)).drafted).toBe(15); // only the 95-point leads, 15 per run
   });
 
   it("validates settings and enforces permissions", async () => {

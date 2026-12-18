@@ -92,7 +92,7 @@ export default async function TimePage({ params, searchParams }: { params: Promi
           </Link>
         </Button>
         <Button asChild variant="outline">
-          <Link href={query(new Date())}>{t("thisWeek")}</Link>
+          <Link href={query(new Date(`${today}T00:00:00Z`))}>{t("thisWeek")}</Link>
         </Button>
         <Button asChild variant="outline" size="icon" aria-label={t("nextWeek")}>
           <Link href={query(addDays(monday, 7))}>
