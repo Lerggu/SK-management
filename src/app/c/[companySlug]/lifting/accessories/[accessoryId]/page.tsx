@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
+import { fmtIsoDate } from "@/ui/format";
 import { QrCode } from "lucide-react";
 import { liftingAccessoryService } from "@/modules/lifting/lift.service";
 import { ACCESSORY_KINDS } from "@/modules/lifting/schemas";
@@ -19,7 +20,7 @@ export default async function AccessoryPage({ params }: { params: Promise<{ comp
   const { companySlug, accessoryId } = await params;
   const ctx = await requireCompanyContext(companySlug);
   const a = await loadOr404(liftingAccessoryService.get(ctx, accessoryId));
-  const [t, tc] = await Promise.all([getTranslations("lifting"), getTranslations("common")]);
+  const [t, tc, format] = await Promise.all([getTranslations("lifting"), getTranslations("common"), getFormatter()]);
   const manage = holdsAnywhere(ctx, "lift.plan.manage") && !a.archivedAt;
   return (
     <>
@@ -47,7 +48,7 @@ export default async function AccessoryPage({ params }: { params: Promise<{ comp
             items={[
               { label: t("kind"), value: t(`accessoryKinds.${a.kind}`) },
               { label: t("wllKg"), value: `${a.wllKg} kg` },
-              { label: t("nextInspection"), value: a.nextInspectionDate },
+              { label: t("nextInspection"), value: a.nextInspectionDate ? fmtIsoDate(format, a.nextInspectionDate) : null },
               { label: t("manufacturer"), value: a.manufacturer },
               { label: t("serialNumber"), value: a.serialNumber },
               { label: t("note"), value: a.notes },

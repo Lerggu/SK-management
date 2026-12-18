@@ -128,8 +128,11 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
             {decisions.map((d) => (
               <li key={`${d.kind}-${d.id}`}>
                 <Link href={`${base}/${d.path}`} className="flex min-h-12 items-center gap-3 py-2 text-sm hover:underline">
-                  <span className="w-28 shrink-0 text-xs font-medium text-muted-foreground uppercase">{t(`decisionKinds.${d.kind}`)}</span>
-                  <span className="min-w-0 flex-1 break-words">{d.title}</span>
+                  {/* Phones: the kind above the title, so long kind names never run into it. */}
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
+                    <span className="shrink-0 text-xs font-medium text-muted-foreground uppercase sm:w-36">{t(`decisionKinds.${d.kind}`)}</span>
+                    <span className="min-w-0 break-words sm:flex-1">{d.title}</span>
+                  </span>
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </Link>
               </li>
@@ -175,7 +178,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
             ) : (
               <ul className="divide-y">
                 {summary.inspectionsDue.map((e) => {
-                  const overdue = e.nextInspectionDate && e.nextInspectionDate < new Date();
+                  const overdue = !!e.nextInspectionDate && e.nextInspectionDate.toISOString().slice(0, 10) <= today;
                   return (
                     <li key={e.id}>
                       <Link href={`${base}/equipment/${e.id}`} className="flex min-h-12 items-center gap-2 py-2 text-sm hover:underline">

@@ -47,7 +47,7 @@ export default async function MaterialsPage({ params, searchParams }: Props) {
   const perms = options.permissions;
   const activityOptions = options.activities.map((a) => ({ value: a.id, label: `${a.taktArea.code} · ${a.workPackage.code} ${a.name}` }));
   const locationOptions = options.locations.map((l) => ({ value: l.id, label: l.name }));
-  const deliveryOptions = options.deliveries.map((d) => ({ value: d.id, label: `${d.slotStart.toISOString().slice(0, 10)} · ${d.supplier} · ${d.material}` }));
+  const deliveryOptions = options.deliveries.map((d) => ({ value: d.id, label: `${todayInDisplayZone(d.slotStart)} · ${d.supplier} · ${d.material}` }));
   return (
     <>
       <RememberSite cookieName={siteCookieName(companySlug)} siteId={siteId} />

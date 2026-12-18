@@ -1,3 +1,4 @@
+import { todayInDisplayZone } from "@/platform/i18n/config";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { Pencil } from "lucide-react";
@@ -19,7 +20,8 @@ export default async function EquipmentDetailPage({ params }: { params: Promise<
   const e = await loadOr404(equipmentService.get(ctx, equipmentId));
   const [t, tc, format] = await Promise.all([getTranslations("equipment"), getTranslations("common"), getFormatter()]);
   const canManage = hasPermission(ctx, "equipment.manage") && !e.archivedAt;
-  const overdue = e.nextInspectionDate && e.nextInspectionDate < new Date();
+  // Due on the inspection day itself, by the Helsinki calendar (same rule as lifting).
+  const overdue = !!e.nextInspectionDate && e.nextInspectionDate.toISOString().slice(0, 10) <= todayInDisplayZone();
 
   return (
     <>

@@ -8,7 +8,7 @@ import { toLocalDateTimeInput } from "@/platform/i18n/time";
 import { ActionButton, ActionForm, CheckboxField, CheckboxGroupField, SelectField, SubmitButton, TextField, TextareaField } from "@/ui/components/form";
 import { DetailList, EmptyState, PageHeader, Section } from "@/ui/components/page";
 import { StatusBadge } from "@/ui/components/status-badge";
-import { fmtDate, fmtDateTime } from "@/ui/format";
+import { fmtDate, fmtDateTime, fmtIsoDate } from "@/ui/format";
 import { loadOr404, requireCompanyContext } from "@/app/_lib/context";
 import {
   addLiftAccessoryAction,
@@ -84,7 +84,7 @@ function VersionDetails({ v, t, format }: { v: Version; t: T; format: Awaited<Re
                 <span>{a.accessory.name}</span>
                 <span className="text-muted-foreground">WLL {a.accessory.wllKg} kg</span>
                 <span className={a.accessory.inspectionDue ? "text-red-700" : "text-muted-foreground"}>
-                  {t("inspection")}: {a.accessory.nextInspectionDate ?? "–"}
+                  {t("inspection")}: {fmtIsoDate(format, a.accessory.nextInspectionDate)}
                 </span>
               </li>
             ))}

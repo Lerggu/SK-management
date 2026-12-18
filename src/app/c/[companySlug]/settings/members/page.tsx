@@ -14,10 +14,11 @@ import { inviteMemberAction, resendInviteAction, setMemberPermissionsAction, set
 export default async function MembersPage({ params }: { params: Promise<{ companySlug: string }> }) {
   const { companySlug } = await params;
   const ctx = await requireCompanyContext(companySlug);
+  // Every call needs company.members.manage: without it the page is "not found", never a server error.
   const [members, roles, projects, t, format] = await Promise.all([
     loadOr404(companyAdminService.listMembers(ctx)),
-    companyAdminService.listRoles(ctx),
-    companyAdminService.invitableProjects(ctx),
+    loadOr404(companyAdminService.listRoles(ctx)),
+    loadOr404(companyAdminService.invitableProjects(ctx)),
     getTranslations("settings"),
     getFormatter(),
   ]);

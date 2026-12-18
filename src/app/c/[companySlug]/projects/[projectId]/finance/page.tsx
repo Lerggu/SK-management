@@ -1,3 +1,4 @@
+import { todayInDisplayZone } from "@/platform/i18n/config";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { AlertTriangle } from "lucide-react";
@@ -198,7 +199,7 @@ export default async function FinancePage({ params }: { params: Promise<{ compan
           {canManage && (
             <ActionForm action={addCostAction.bind(null, companySlug, projectId)} className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-3">
               <SelectField name="category" label={t("category")} defaultValue="MATERIALS" options={categoryOptions} />
-              <TextField name="entryDate" label={t("entryDate")} type="date" defaultValue={new Date().toISOString().slice(0, 10)} required />
+              <TextField name="entryDate" label={t("entryDate")} type="date" defaultValue={todayInDisplayZone()} required />
               <TextField name="amount" label={t("amount")} inputMode="decimal" required />
               <TextField name="description" label={t("description")} required className="sm:col-span-2" />
               <TextField name="supplier" label={t("supplier")} />

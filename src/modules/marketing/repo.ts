@@ -162,18 +162,22 @@ export class MarketingRepo {
    * Leads that need a letter: open, fit enough, with a contact that has an
    * e-mail address, is not suppressed and has no letter yet.
    */
-  async contactsNeedingLetters(minScore: number, take: number) {
+  async contactsNeedingLetters(minScore: number, take: number, leadId?: string) {
     const suppressed = (await this.tx.marketingSuppression.findMany({ where: { companyId: this.companyId }, select: { email: true } })).map((s) => s.email);
     return this.tx.marketingContact.findMany({
       where: {
         companyId: this.companyId,
         archivedAt: null,
         email: { not: null, ...(suppressed.length ? { notIn: suppressed } : {}) },
-        messages: { none: {} },
-        lead: { archivedAt: null, fitScore: { gte: minScore }, status: { in: ["NEW", "QUALIFIED"] } },
+        // Scheduled runs write one letter per contact. Asked for one lead, a
+        // rejected letter may be replaced and later contacts of a lead that was
+        // already contacted get theirs; a live or sent letter is never doubled.
+        ...(leadId
+          ? { leadId, messages: { none: { status: { in: ["DRAFT", "APPROVED", "SENDING", "SENT", "FAILED"] } } }, lead: { archivedAt: null, status: { notIn: ["NOT_INTERESTED", "DISCARDED"] } } }
+          : { messages: { none: {} }, lead: { archivedAt: null, fitScore: { gte: minScore }, status: { in: ["NEW", "QUALIFIED"] } } }),
       },
       include: { lead: true },
-      orderBy: { lead: { fitScore: "desc" } },
+      orderBy: [{ lead: { fitScore: "desc" } }, { createdAt: "asc" }],
       take,
     });
   }

@@ -1,3 +1,4 @@
+import { todayInDisplayZone } from "@/platform/i18n/config";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { ActionButton, ActionForm, SelectField, SubmitButton, TextField, type FormState } from "@/ui/components/form";
 import { EmptyState, Section } from "@/ui/components/page";
@@ -76,7 +77,7 @@ export async function RatesSection({
           <SelectField name="unit" label={t("unit")} defaultValue="HOUR" options={(["HOUR", "DAY"] as const).map((v) => ({ value: v, label: t(`unitNames.${v}`) }))} />
           <TextField name="amount" label={t("amount")} inputMode="decimal" required />
           <TextField name="currency" label={t("currency")} defaultValue={defaultCurrency} maxLength={3} />
-          <TextField name="validFrom" label={t("validFrom")} type="date" required defaultValue={new Date().toISOString().slice(0, 10)} />
+          <TextField name="validFrom" label={t("validFrom")} type="date" required defaultValue={todayInDisplayZone()} />
           <TextField name="validTo" label={t("validTo")} type="date" />
           <div className="sm:col-span-3">
             <SubmitButton>{t("addRate")}</SubmitButton>
