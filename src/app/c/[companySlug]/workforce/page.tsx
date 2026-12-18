@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { Plus } from "lucide-react";
+import { Mail, Plus } from "lucide-react";
 import { hasPermission } from "@/platform/authz";
 import { employeeService } from "@/modules/workforce/service";
 import { hrOverviewService } from "@/modules/hr/overview.service";
@@ -11,6 +11,8 @@ import { competenceAreaService, jobProfileService, qualificationTypeService } fr
 import { LANGUAGES } from "@/modules/hr/schemas";
 import { LANGUAGE_LEVELS } from "@/modules/hr/rules";
 import { Button } from "@/ui/components/button";
+import { ActionButton } from "@/ui/components/form";
+import { requestCompletionAllAction } from "./hr-actions";
 import { EmptyState, PageHeader, RowLink, RowList, SearchForm } from "@/ui/components/page";
 import { StatusBadge } from "@/ui/components/status-badge";
 import { loadOr404, requireCompanyContext } from "@/app/_lib/context";
@@ -80,13 +82,20 @@ export default async function WorkforcePage({ params, searchParams }: { params: 
         title={t("title")}
         description={tc("total", { count: rows.length })}
         actions={
-          hasPermission(ctx, "employee.manage") && (
-            <Button asChild>
-              <Link href={`/c/${companySlug}/workforce/new`}>
-                <Plus aria-hidden /> {t("new")}
-              </Link>
-            </Button>
-          )
+          <>
+            {!ctx.external && (hasPermission(ctx, "hr.manage") || hasPermission(ctx, "employee.manage")) && (
+              <ActionButton action={requestCompletionAllAction.bind(null, companySlug)} confirm={th("completion.confirmAll")} showSuccess>
+                <Mail aria-hidden /> {th("completion.requestAll")}
+              </ActionButton>
+            )}
+            {hasPermission(ctx, "employee.manage") && (
+              <Button asChild>
+                <Link href={`/c/${companySlug}/workforce/new`}>
+                  <Plus aria-hidden /> {t("new")}
+                </Link>
+              </Button>
+            )}
+          </>
         }
       />
       <HrTabs slug={companySlug} active="people" show={tabs} />

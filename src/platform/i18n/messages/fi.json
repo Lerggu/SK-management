@@ -922,7 +922,8 @@
       "warehouse_order_gate_slot": "Varastotilauksen porttiaika varattu",
       "warehouse_order_close_remainder": "Varastotilauksen loput suljettu",
       "warehouse_order_receipt_photo": "Varastotilauksen vastaanottokuva lisätty",
-      "employee_link_user": "Henkilökortti liitetty käyttäjätunnukseen"
+      "employee_link_user": "Henkilökortti liitetty käyttäjätunnukseen",
+      "employee_completion_request": "Pyydetty täydentämään omat tiedot"
     }
   },
   "errors": {
@@ -2208,7 +2209,9 @@
     "inviteInternalBody": "Hei {name},\n\n{inviter} on kutsunut sinut yrityksen {company} SK Management -järjestelmään.\n\nKirjaudu osoitteessa {link} painamalla \"Kirjaudu Microsoft-tilillä\" ja käytä työsähköpostiasi.\n\nTämä on SK Managementin automaattinen viesti.",
     "inviteExternalBody": "Hei {name},\n\n{inviter} on kutsunut sinut yrityksen {company} SK Management -järjestelmään.\n\nNäin kirjaudut:\n1. Avaa {link}\n2. Paina \"Lähetä kirjautumislinkki\" (sähköpostiosoitteesi on valmiiksi täytetty).\n3. Avaa sähköpostiisi tuleva linkki. Se on voimassa {minutes} minuuttia ja toimii kerran.\n\nMicrosoft-tiliä tai salasanaa ei tarvita. Kirjautumislinkin voit pyytää samalla tavalla aina uudelleen.\n\nTämä on SK Managementin automaattinen viesti.",
     "warehouseOrderSubject": "Varastotilaus {code}: {status}",
-    "warehouseOrderBody": "Varastotilauksen {code} ({site}, {warehouse}) tila on nyt: {status}.\n\nAvaa tilaus: {link}\n\nTämä on SK Managementin automaattinen ilmoitus."
+    "warehouseOrderBody": "Varastotilauksen {code} ({site}, {warehouse}) tila on nyt: {status}.\n\nAvaa tilaus: {link}\n\nTämä on SK Managementin automaattinen ilmoitus.",
+    "completionRequestSubject": "Täydennä omat tietosi – {company}",
+    "completionRequestBody": "Hei {name},\n\n{sender} pyytää sinua täydentämään omat tietosi yrityksen {company} SK Management -järjestelmään. Henkilökortiltasi puuttuu:\n{items}\n\nAvaa henkilökorttisi: {link}\n\nKirjaudu työsähköpostillasi (Microsoft-tili). Tämä on SK Managementin automaattinen viesti."
   },
   "hse": {
     "incidentSeverity": {
@@ -3048,7 +3051,20 @@
     "edit": "Muokkaa",
     "save": "Tallenna",
     "addedBy": "Lisännyt {name}",
-    "none": "–"
+    "none": "–",
+    "completion": {
+      "request": "Pyydä täydentämään tiedot",
+      "requestAll": "Pyydä kaikkia täydentämään tietonsa",
+      "confirmAll": "Lähetetäänkö sähköpostipyyntö kaikille, joiden henkilökortilta puuttuu tietoja?",
+      "missing": "Henkilön itse täytettävistä tiedoista puuttuu:",
+      "noAccountHint": "Henkilöllä ei ole vielä tunnuksia. Kutsu hänet ensin kohdasta Asetukset → Jäsenet.",
+      "sent": "Pyyntö lähetetty sähköpostilla.",
+      "sentAll": "Pyynnöt lähetetty.",
+      "noAccount": "Henkilöllä ei ole tunnuksia. Kutsu hänet ensin käyttäjäksi.",
+      "nothingMissing": "Henkilön tiedoista ei puutu mitään.",
+      "mailFailed": "Sähköpostin lähetys ei onnistunut.",
+      "noneToSend": "Kenelläkään tunnukselliselta henkilöltä ei puutu tietoja."
+    }
   },
   "production": {
     "tabs": {

@@ -119,3 +119,22 @@ export async function runRemindersAction(slug: string, _: ActionState | null): P
   if (r.ok) redirect(target);
   return r;
 }
+
+/** E-mails the employee a request to complete their own details. */
+export async function requestCompletionAction(slug: string, employeeId: string): Promise<ActionState> {
+  const ctx = await requireCompanyContext(slug);
+  const r = await runAction(null, () => hrCardService.requestCompletion(ctx, employeeId).then(() => undefined));
+  return r.ok ? { ok: true, message: "hr.completion.sent" } : r;
+}
+
+/** The same request to everyone with an account and something missing. */
+export async function requestCompletionAllAction(slug: string): Promise<ActionState> {
+  const ctx = await requireCompanyContext(slug);
+  let res = { sent: 0, complete: 0, failed: 0 };
+  const r = await runAction(null, async () => {
+    res = await hrCardService.requestCompletionAll(ctx);
+  });
+  if (!r.ok) return r;
+  if (res.failed > 0) return { ok: false, message: "hr.completion.mailFailed" };
+  return { ok: true, message: res.sent > 0 ? "hr.completion.sentAll" : "hr.completion.noneToSend" };
+}

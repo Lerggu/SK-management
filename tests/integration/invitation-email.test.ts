@@ -135,6 +135,25 @@ describe("invitation e-mail", () => {
     const own = await contextFor(t, ownUserId);
     expect(await hrCardService.myMissing(own)).toEqual({ employeeId: a.id, missing: ["phone", "emergency", "sizes", "selfAssessment", "cards"] });
     expect(await hrCardService.myMissing(t.ownerCtx)).toBeNull();
+
+    // HR can ask the person by e-mail to complete their details: section names and a link only.
+    const sentBefore = mailer.sent.length;
+    expect(await hrCardService.completionStatus(t.ownerCtx, a.id)).toMatchObject({ account: true });
+    await hrCardService.requestCompletion(t.ownerCtx, a.id);
+    const req = mailer.sent[sentBefore];
+    expect(req.to).toBe(rows.find((r) => r.id === a.id)!.email);
+    expect(req.subject).toContain("Täydennä omat tietosi");
+    expect(req.text).toContain("- vaatekoot");
+    expect(req.text).toContain(`/workforce/${a.id}`);
+    expect(await db.auditEvent.count({ where: { companyId: t.companyId, action: "employee.completion_request", entityId: a.id } })).toBe(1);
+    // No account: nothing to send to; not for other roles.
+    await expect(hrCardService.requestCompletion(t.ownerCtx, noMail.id)).rejects.toBeInstanceOf(ValidationError);
+    expect(await hrCardService.completionStatus(t.ownerCtx, noMail.id)).toMatchObject({ account: false });
+    await expect(hrCardService.requestCompletion(own, a.id)).rejects.toBeInstanceOf(ForbiddenError);
+    // To everyone at once: both invited people still miss something.
+    const all = await hrCardService.requestCompletionAll(t.ownerCtx);
+    expect(all.sent).toBeGreaterThanOrEqual(2);
+    expect(all.failed).toBe(0);
   });
 
   it("links the card when a member's e-mail is added to an employee, or the member is invited later", async () => {
