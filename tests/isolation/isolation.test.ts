@@ -576,6 +576,17 @@ const cases: Record<string, Case> = {
     await expectRejected(companyAdminService.inviteMember(w.bCtx, { email, roleIds: [bRole.id], projectIds: [w.ids.project] }));
     expect(await db.projectMembership.count({ where: { projectId: w.ids.project, membership: { user: { email } } } })).toBe(0);
   },
+  "companyAdmin.employeesWithoutAccount": async () => {
+    expect((await companyAdminService.employeesWithoutAccount(w.bCtx)).map((e) => e.id)).not.toContain(w.hr.worker);
+  },
+  "companyAdmin.inviteEmployees": async () => {
+    const bRole = await db.role.findFirstOrThrow({ where: { companyId: w.b.companyId, templateKey: "EMPLOYEE" } });
+    await expectNotFound(companyAdminService.inviteEmployees(w.bCtx, { employeeIds: [w.hr.worker], roleIds: [bRole.id] }));
+    await expectRejected(companyAdminService.inviteEmployees(w.bCtx, { employeeIds: [w.bhr.employee], roleIds: [w.ids.role] }));
+  },
+  "hrCard.myMissing": async () => {
+    expect((await hrCardService.myMissing(w.bCtx))?.employeeId).toBe(w.bhr.employee);
+  },
   "companyAdmin.resendInvite": () => expectNotFound(companyAdminService.resendInvite(w.bCtx, w.ids.membership)),
   "companyAdmin.setMemberPermissions": async () => {
     await expectNotFound(companyAdminService.setMemberPermissions(w.bCtx, w.ids.membership, { permissionKeys: ["project.view"] }));

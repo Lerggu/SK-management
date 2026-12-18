@@ -10,6 +10,7 @@ import { projectService, siteService } from "@/modules/projects/service";
 import { D } from "@/modules/finance/calculations";
 import { externalHome, hasHseAccess, hasTimeAccess } from "@/app/_lib/nav";
 import { hrOverviewService } from "@/modules/hr/overview.service";
+import { hrCardService } from "@/modules/hr/card.service";
 import { openDiaryAction } from "../diary/actions";
 import { ActionButton } from "@/ui/components/form";
 import { dashboardService } from "@/modules/companies/dashboard";
@@ -65,6 +66,8 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
   const canReport = !ctx.external && (hasPermission(ctx, "hse.create") || [...ctx.projectGrants.values()].some((g) => g.has("hse.create"))) && hasHseAccess(ctx);
   const showToday = timeAccess || diarySites.length > 0 || canReport;
   const decisions = (await dashboardService.decisions(ctx)).slice(0, 8);
+  // Own personnel card: what the person could still fill in themselves.
+  const mine = await hrCardService.myMissing(ctx).catch(() => null);
   // HR (ADR 0025): expiring cards and open orientations for company-wide HR viewers.
   const hr = hasPermission(ctx, "hr.view") ? await hrOverviewService.overview(ctx).catch(() => null) : null;
 
@@ -117,6 +120,15 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
             </div>
           )}
         </section>
+      )}
+
+      {mine && mine.missing.length > 0 && (
+        <Link href={`${base}/workforce/${mine.employeeId}`} className="mb-6 block rounded-xl border border-sky-300 bg-sky-50/60 p-4 hover:bg-sky-50 dark:bg-sky-950/20" data-testid="complete-profile">
+          <span className="block text-base font-semibold">{t("completeProfile")}</span>
+          <span className="mt-1 block text-sm text-muted-foreground">
+            {t("completeProfileHint")} {mine.missing.map((m) => t(`completeProfileItems.${m}`)).join(", ")}.
+          </span>
+        </Link>
       )}
 
       {decisions.length > 0 && (

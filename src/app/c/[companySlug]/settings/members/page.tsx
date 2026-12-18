@@ -1,5 +1,5 @@
 import { getFormatter, getTranslations } from "next-intl/server";
-import { ALL_PERMISSIONS, COMPANY_ONLY_PERMISSIONS, EXTERNAL_ONLY_PERMISSIONS, hasPermission, MARKETING_PERMISSIONS, PERMISSIONS, SENSITIVE_PERMISSIONS } from "@/platform/authz";
+import { ALL_PERMISSIONS, COMPANY_ONLY_PERMISSIONS, EXTERNAL_TEMPLATE_KEYS, EXTERNAL_ONLY_PERMISSIONS, hasPermission, MARKETING_PERMISSIONS, PERMISSIONS, SENSITIVE_PERMISSIONS } from "@/platform/authz";
 import { companyAdminService } from "@/modules/companies/service";
 import { Badge } from "@/ui/components/badge";
 import { codeKey } from "@/ui/format";
@@ -9,20 +9,23 @@ import { StatusBadge } from "@/ui/components/status-badge";
 import { fmtDateTime } from "@/ui/format";
 import { loadOr404, requireCompanyContext } from "@/app/_lib/context";
 import { SettingsNav } from "../_components/settings-nav";
-import { inviteMemberAction, resendInviteAction, setMemberPermissionsAction, setMemberStatusAction, updateMemberRolesAction } from "../actions";
+import { inviteEmployeesAction, inviteMemberAction, resendInviteAction, setMemberPermissionsAction, setMemberStatusAction, updateMemberRolesAction } from "../actions";
 
 export default async function MembersPage({ params }: { params: Promise<{ companySlug: string }> }) {
   const { companySlug } = await params;
   const ctx = await requireCompanyContext(companySlug);
   // Every call needs company.members.manage: without it the page is "not found", never a server error.
-  const [members, roles, projects, t, format] = await Promise.all([
+  const [members, roles, projects, uninvited, t, format] = await Promise.all([
     loadOr404(companyAdminService.listMembers(ctx)),
     loadOr404(companyAdminService.listRoles(ctx)),
     loadOr404(companyAdminService.invitableProjects(ctx)),
+    loadOr404(companyAdminService.employeesWithoutAccount(ctx)),
     getTranslations("settings"),
     getFormatter(),
   ]);
   const roleOptions = roles.map((r) => ({ value: r.id, label: r.name }));
+  const internalRoles = roles.filter((r) => r.templateKey === null || !EXTERNAL_TEMPLATE_KEYS.has(r.templateKey));
+  const employeeRole = internalRoles.find((r) => r.templateKey === "EMPLOYEE");
   const projectOptions = projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }));
   const canGrant = hasPermission(ctx, "company.roles.manage");
   const categories = [...new Set(ALL_PERMISSIONS.map((p) => PERMISSIONS[p].category))];
@@ -52,6 +55,22 @@ export default async function MembersPage({ params }: { params: Promise<{ compan
             </div>
           </ActionForm>
         </Section>
+        {uninvited.length > 0 && (
+          <Section title={t("inviteEmployees")}>
+            <p className="mb-3 text-sm text-muted-foreground">{t("inviteEmployeesHint")}</p>
+            <ActionForm action={inviteEmployeesAction.bind(null, companySlug)} className="space-y-4" showSuccess data-testid="invite-employees">
+              <CheckboxGroupField
+                name="employeeIds"
+                label={t("inviteEmployeesPeople")}
+                options={uninvited.map((e) => ({ value: e.id, label: `${e.name} · ${e.email}` }))}
+                defaultValues={uninvited.map((e) => e.id)}
+              />
+              <CheckboxGroupField name="roleIds" label={t("memberRoles")} options={internalRoles.map((r) => ({ value: r.id, label: r.name }))} defaultValues={employeeRole ? [employeeRole.id] : []} />
+              {projectOptions.length > 0 && <CheckboxGroupField name="projectIds" label={t("inviteProjects")} options={projectOptions} />}
+              <SubmitButton>{t("inviteEmployeesSend")}</SubmitButton>
+            </ActionForm>
+          </Section>
+        )}
         <Section title={t("members")}>
           <ul className="divide-y">
             {members.map((m) => (

@@ -153,7 +153,16 @@
       "warehouse": "Warehouse order"
     },
     "hrExpiring": "Expiring cards and trainings",
-    "hrOrientations": "Open orientations"
+    "hrOrientations": "Open orientations",
+    "completeProfile": "Complete your details",
+    "completeProfileHint": "Missing from your personnel card:",
+    "completeProfileItems": {
+      "phone": "phone number",
+      "emergency": "emergency contact",
+      "sizes": "clothing sizes",
+      "selfAssessment": "competence self-assessment",
+      "cards": "qualification cards"
+    }
   },
   "projects": {
     "title": "Projects",
@@ -548,7 +557,13 @@
     "noProjectsBadge": "No projects",
     "noProjectsHint": "An external user sees nothing in the portal until they are added to a project (Project → People).",
     "rolePermissionCount": "{count, plural, one {# permission} other {# permissions}} – show and edit",
-    "showMore": "Show more"
+    "showMore": "Show more",
+    "inviteEmployees": "Invite personnel as users",
+    "inviteEmployeesHint": "People in the personnel register who have an e-mail address but no account yet. The selected people get an invitation by e-mail and their personnel card is linked to the account, so they can complete their own details and competence.",
+    "inviteEmployeesPeople": "People",
+    "inviteEmployeesSend": "Send invitations to selected",
+    "inviteEmployeesDone": "Invitations processed.",
+    "inviteEmployeesPartial": "Some invitations failed. Check the e-mail addresses of the people still on the list."
   },
   "audit": {
     "actions": {
@@ -906,7 +921,8 @@
       "takt_activity_sub_done": "Subcontractor reported the activity done",
       "warehouse_order_gate_slot": "Warehouse order gate slot booked",
       "warehouse_order_close_remainder": "Rest of warehouse order closed",
-      "warehouse_order_receipt_photo": "Warehouse receipt photo added"
+      "warehouse_order_receipt_photo": "Warehouse receipt photo added",
+      "employee_link_user": "Personnel card linked to a user account"
     }
   },
   "errors": {

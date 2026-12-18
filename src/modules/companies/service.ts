@@ -1,5 +1,5 @@
 import { readClient, runInTransaction, isUniqueViolation, type Tx } from "@/platform/db";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/platform/errors";
+import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/platform/errors";
 import { writeAudit } from "@/platform/audit";
 import { parseInput } from "@/platform/http/validation";
 import {
@@ -24,15 +24,19 @@ import { CompanyScopedRepo } from "./repo";
 import {
   auditFilterSchema,
   createCompanySchema,
+  inviteEmployeesSchema,
   inviteMemberSchema,
   memberStatusSchema,
   updateCompanySchema,
   updateMemberRolesSchema,
   updateRolePermissionsSchema,
   type CreateCompanyInput,
+  type InviteEmployeesInput,
   type InviteMemberInput,
   type UpdateCompanyInput,
 } from "./schemas";
+
+const isExternalRole = (r: { templateKey: string | null }) => r.templateKey !== null && EXTERNAL_TEMPLATE_KEYS.has(r.templateKey);
 
 /**
  * Creates the company's roles from the system templates. Role names are
@@ -271,6 +275,12 @@ export const companyAdminService = {
       // Project role: an external role when one was chosen (portal access), otherwise the first
       // role as chosen in the form (the database returns the roles in no particular order).
       const projectRole = roles.find((r) => r.templateKey !== null && EXTERNAL_TEMPLATE_KEYS.has(r.templateKey)) ?? roles.find((r) => r.id === data.roleIds[0]) ?? roles[0];
+      // An internal person who is already in the personnel register gets their card linked,
+      // so they can fill in their own details and competence right after signing in.
+      if (!roles.some(isExternalRole)) {
+        const employeeId = await repo.linkEmployeeByEmail(user.id, user.email, ctx.user.id);
+        if (employeeId) await writeAudit(tx, ctx, { action: "employee.link_user", entityType: "employee", entityId: employeeId, after: { userId: user.id, email: user.email } });
+      }
       for (const project of projects) {
         const pm = await repo.createProjectMembership(project.id, user.id, projectRole.id, ctx.user.id);
         await writeAudit(tx, ctx, {
@@ -286,6 +296,55 @@ export const companyAdminService = {
     // After the commit: the e-mail tells the person how to sign in; a failure never undoes the invite.
     const email = await sendInvitationEmail(ctx, membership.id, "membership.invite_email");
     return { ...membership, email };
+  },
+
+  /** Employees in the personnel register who have an e-mail address but no user account yet. */
+  async employeesWithoutAccount(ctx: RequestContext) {
+    requirePermission(ctx, "company.members.manage");
+    const rows = await new CompanyScopedRepo(readClient(), ctx.company.id).listEmployeesWithoutUser();
+    return rows.map((e) => ({ id: e.id, name: `${e.firstName} ${e.lastName}`, email: e.email as string, jobTitle: e.jobTitle }));
+  },
+
+  /**
+   * Invites the chosen employees as members with the same (internal) roles and projects.
+   * A person who is already a member only gets their card linked. One failure never stops the rest.
+   */
+  async inviteEmployees(ctx: RequestContext, input: InviteEmployeesInput) {
+    requirePermission(ctx, "company.members.manage");
+    const data = parseInput(inviteEmployeesSchema, input);
+    const repo = new CompanyScopedRepo(readClient(), ctx.company.id);
+    const roles = await repo.findRolesByIds(data.roleIds);
+    if (roles.length !== new Set(data.roleIds).size || roles.some(isExternalRole)) throw new ValidationError({ roleIds: ["validation.invalidOption"] });
+    const wanted = new Set(data.employeeIds);
+    const employees = (await repo.listEmployeesWithoutUser()).filter((e) => wanted.has(e.id));
+    if (employees.length !== wanted.size) throw new NotFoundError();
+    const result = { invited: 0, linked: 0, mailed: 0, failed: [] as string[] };
+    for (const e of employees) {
+      const email = (e.email as string).trim().toLowerCase();
+      const name = `${e.firstName} ${e.lastName}`;
+      try {
+        const member = await repo.findMemberUserByEmail(email);
+        if (member) {
+          // Already a member: nothing to invite, only the card to link.
+          if (member.roles.some((r) => isExternalRole(r.role))) throw new ConflictError("External member", "email");
+          const linked = await runInTransaction(async (tx) => {
+            const id = await new CompanyScopedRepo(tx, ctx.company.id).linkEmployeeByEmail(member.userId, email, ctx.user.id);
+            if (id) await writeAudit(tx, ctx, { action: "employee.link_user", entityType: "employee", entityId: id, after: { userId: member.userId, email } });
+            return id;
+          });
+          if (!linked) throw new ConflictError("Cannot link", "email");
+          result.linked++;
+        } else {
+          const m = await companyAdminService.inviteMember(ctx, { email, name, roleIds: data.roleIds, projectIds: data.projectIds });
+          result.invited++;
+          if (m.email.sent) result.mailed++;
+        }
+      } catch (err) {
+        if (!(err instanceof AppError)) throw err;
+        result.failed.push(name);
+      }
+    }
+    return result;
   },
 
   /** Sends the invitation e-mail again to a member who has not signed in yet. */
