@@ -255,6 +255,69 @@ describe("gate slot", () => {
     expect(view.delivery).toMatchObject({ id: r.deliveryId, gate: gate.name });
     await expect(warehouseOrderService.bookGateSlot(logistics, id, { gateId: gate.id, startTime: "10:00" })).rejects.toMatchObject({ fieldErrors: { _form: ["warehouse.slotAlreadyBooked"] } });
   });
+
+  it("every shipment of a partly delivered order gets its own gate slot", async () => {
+    // Own stock so the other tests' balances do not change.
+    await warehouseItemService.recordMovement(store, cable, { kind: "RECEIPT", quantity: "100" });
+    await warehouseItemService.recordMovement(store, tray, { kind: "RECEIPT", quantity: "7" });
+    const gate = await logisticsLocationService.create(logistics, { siteId, kind: "GATE", name: uniq("Portti"), opens: "06:00", closes: "18:00" });
+    const { id, code } = await warehouseOrderService.create(supervisor, { siteId, warehouseId, lines: [{ itemId: cable, quantity: "100" }, { itemId: tray, quantity: "4" }] });
+    await warehouseOrderService.submit(supervisor, id);
+    await warehouseOrderService.approve(logistics, id);
+    const lines = (await warehouseOrderService.get(store, id)).lines;
+    await warehouseOrderService.confirm(store, id, { deliveryDate: "2027-01-12", lines: lines.map((l) => ({ lineId: l.id, quantity: l.requestedQty })) });
+    const [c, tr] = [lines.find((l) => l.item.id === cable)!.id, lines.find((l) => l.item.id === tray)!.id];
+
+    // First arrival on the confirmed date, booked before shipping.
+    expect((await warehouseOrderService.get(logistics, id)).gateSlotNeedsDate).toBe(false);
+    const s1 = await warehouseOrderService.bookGateSlot(logistics, id, { gateId: gate.id, startTime: "08:00" });
+    expect(s1.shipment).toBe(1);
+    await warehouseOrderService.ship(store, id, { lines: [{ lineId: c, quantity: "60" }, { lineId: tr, quantity: "0" }] });
+    let o = await warehouseOrderService.get(logistics, id);
+    // The slot went with the shipment; nothing more to book while it is on its way.
+    expect(o.delivery).toBeNull();
+    expect(o.shipments[0].delivery).toMatchObject({ id: s1.deliveryId, gate: gate.name });
+    expect(o.can.bookGateSlot).toBe(false);
+    await expect(warehouseOrderService.bookGateSlot(logistics, id, { gateId: gate.id, startTime: "10:00", date: "2027-01-13" })).rejects.toMatchObject({ fieldErrors: { _form: ["warehouse.slotAlreadyBooked"] } });
+
+    await warehouseOrderService.receive(supervisor, id, { lines: [{ lineId: c, quantity: "60" }] });
+    o = await warehouseOrderService.get(logistics, id);
+    expect(o.status).toBe("PARTIAL");
+    expect(o.can.bookGateSlot).toBe(true);
+    expect(o.gateSlotNeedsDate).toBe(true);
+    // A later shipment needs its own date.
+    await expect(warehouseOrderService.bookGateSlot(logistics, id, { gateId: gate.id, startTime: "09:00" })).rejects.toMatchObject({ fieldErrors: { date: ["validation.required"] } });
+    await expect(warehouseOrderService.bookGateSlot(supervisor, id, { gateId: gate.id, startTime: "09:00", date: "2027-01-19" })).rejects.toBeInstanceOf(ForbiddenError);
+    const s2 = await warehouseOrderService.bookGateSlot(logistics, id, { gateId: gate.id, startTime: "09:00", date: "2027-01-19" });
+    expect(s2.shipment).toBe(2);
+    const d2 = await db.delivery.findUniqueOrThrow({ where: { id: s2.deliveryId } });
+    // What is still to come, under the shipment's own code.
+    expect(d2.material).toBe(`${code}/2: MCMK-4x16 40 m, KH-300 4 kpl`);
+    expect(d2.slotStart.toISOString()).toBe("2027-01-19T07:00:00.000Z"); // 09:00 Helsinki
+    expect((await warehouseOrderService.get(supervisor, id)).delivery).toMatchObject({ id: s2.deliveryId });
+
+    await warehouseOrderService.ship(store, id, { lines: [{ lineId: c, quantity: "40" }, { lineId: tr, quantity: "4" }] });
+    o = await warehouseOrderService.get(supervisor, id);
+    expect(o.shipments.map((sh) => sh.delivery?.id)).toEqual([s1.deliveryId, s2.deliveryId]);
+    expect(o.delivery).toBeNull();
+    const audit = await db.auditEvent.findMany({ where: { entityId: id, action: "warehouse_order.gate_slot" }, orderBy: { occurredAt: "asc" } });
+    expect(audit.map((a) => (a.after as { shipment: number }).shipment)).toEqual([1, 2]);
+  });
+
+  it("a slot can be booked for a shipment already on its way", async () => {
+    const gate = await logisticsLocationService.create(logistics, { siteId, kind: "GATE", name: uniq("Portti"), opens: "06:00", closes: "18:00" });
+    const { id } = await warehouseOrderService.create(supervisor, { siteId, warehouseId, lines: [{ itemId: tray, quantity: "3" }] });
+    await warehouseOrderService.submit(supervisor, id);
+    await warehouseOrderService.approve(logistics, id);
+    const [line] = (await warehouseOrderService.get(store, id)).lines;
+    await warehouseOrderService.confirm(store, id, { deliveryDate: "2027-01-14", lines: [{ lineId: line.id, quantity: "3" }] });
+    await warehouseOrderService.ship(store, id, { lines: [{ lineId: line.id, quantity: "3" }] });
+    const r = await warehouseOrderService.bookGateSlot(logistics, id, { gateId: gate.id, startTime: "12:00" });
+    const o = await warehouseOrderService.get(supervisor, id);
+    expect(o.shipments[0].delivery?.id).toBe(r.deliveryId);
+    expect(o.delivery).toBeNull();
+    expect((await db.delivery.findUniqueOrThrow({ where: { id: r.deliveryId } })).slotStart.toISOString()).toBe("2027-01-14T10:00:00.000Z");
+  });
 });
 
 describe("partial deliveries and receipt photos", () => {

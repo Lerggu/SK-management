@@ -72,4 +72,14 @@ A database guard enforces the same transitions, keeps a closed order unchanged a
   - Material batches from a later shipment get the code `VT-0001-T2-1`.
   - Shipments and their lines are never deleted, what a shipment carried never changes, and a receipt is recorded once (database triggers).
   - Existing shipped orders were migrated to one final shipment each.
-  - **Not covered yet:** a gate slot is booked for the first delivery only.
+  - ~~**Not covered yet:** a gate slot is booked for the first delivery only.~~ Done 2026-12-18 (below).
+- **Addendum 2026-12-18: a gate slot for every shipment** (migration `20261218090000_warehouse_gate_slot_per_shipment`).
+  - A shipment has its own gate slot (`warehouse_shipments.delivery_id`, one shipment per delivery). The order's `delivery_id` now means the slot booked for the **next arrival** before it leaves the warehouse. Shipping moves it to the new shipment and clears it on the order.
+  - The logistics manager (`warehouse.approve` and `delivery.manage`) books a slot for the arrival that is due:
+    - the shipment on its way (shipped, not yet received), if it has no slot; or else
+    - the next shipment of a CONFIRMED or PARTIAL order, if none is booked yet.
+  - The first arrival comes on the confirmed delivery date, as before. A later shipment needs its own date (*Saapumispäivä*), because the warehouse confirmed only the first one.
+  - The delivery in the gate schedule shows the shipment's code (`VT-0042/2`) and what it carries: the shipment's lines, or what is still to ship.
+  - The order page shows each shipment's gate and time, and the next shipment's slot in the summary. Audited as `warehouse_order.gate_slot` with the shipment number and date.
+  - Existing slots of shipped orders were moved to their first shipment.
+  - **Not covered:** closing the rest of an order (`closeRemainder`) does not cancel a slot already booked for the next shipment; the logistics manager cancels it in the gate view.
