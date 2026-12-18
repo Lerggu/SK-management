@@ -2,7 +2,9 @@ import { readClient, runInTransaction, type Tx } from "@/platform/db";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/platform/errors";
 import { writeAudit } from "@/platform/audit";
 import { parseInput } from "@/platform/http/validation";
-import { isSmtpConfigured } from "@/platform/config/env";
+import { appBaseUrl, isSmtpConfigured } from "@/platform/config/env";
+import { getMailer } from "@/platform/mail";
+import { translate } from "@/platform/i18n/translate";
 import { todayInDisplayZone } from "@/platform/i18n/config";
 import type { RequestContext } from "@/platform/authz";
 import type { HrAccess } from "./access";
@@ -74,6 +76,52 @@ function ownerEmail(employee: { email: string | null }, user: { email: string } 
   return employee.email ?? user?.email ?? null;
 }
 
+type MissingItem = "phone" | "emergency" | "sizes" | "selfAssessment" | "cards";
+
+/** What the employee could still fill in themselves on their card. */
+async function missingOnCard(repo: HrRepo, e: EmployeeRow): Promise<MissingItem[]> {
+  const [assessments, qualifications] = await Promise.all([repo.listAssessments([e.id]), repo.listQualifications({ employeeId: e.id })]);
+  const missing: MissingItem[] = [];
+  if (!e.phone) missing.push("phone");
+  if (!e.emergencyContactName || !e.emergencyContactPhone) missing.push("emergency");
+  if (!e.jacketSize || !e.trousersSize || !e.shoeSize) missing.push("sizes");
+  if (!assessments.some((a) => a.kind === "SELF")) missing.push("selfAssessment");
+  if (qualifications.length === 0) missing.push("cards");
+  return missing;
+}
+
+/**
+ * E-mails the employee a request to complete their own card: only the names of the
+ * missing sections and a link, never the data itself. Audited either way.
+ */
+async function sendCompletionRequest(ctx: RequestContext, e: EmployeeRow, missing: MissingItem[], user: { email: string; name: string | null; locale: string | null }) {
+  const mailer = getMailer();
+  let sent = false;
+  if (mailer) {
+    const locale = (user.locale ?? ctx.locale) as RequestContext["locale"];
+    try {
+      await mailer.send({
+        to: user.email,
+        subject: translate(locale, "mail.completionRequestSubject", { company: ctx.company.name }),
+        text: translate(locale, "mail.completionRequestBody", {
+          name: e.firstName,
+          sender: ctx.user.name ?? ctx.user.email,
+          company: ctx.company.name,
+          items: missing.map((m) => `- ${translate(locale, `dashboard.completeProfileItems.${m}`, {})}`).join("\n"),
+          link: `${appBaseUrl()}/c/${ctx.company.slug}/workforce/${e.id}`,
+        }),
+      });
+      sent = true;
+    } catch (err) {
+      console.error("completion request e-mail failed", { employeeId: e.id, error: (err as Error).message });
+    }
+  }
+  await runInTransaction((tx) => writeAudit(tx, ctx, { action: "employee.completion_request", entityType: "employee", entityId: e.id, metadata: { sent, channel: mailer?.kind ?? "none", missing } }));
+  return sent;
+}
+
+const canRequestCompletion = (ctx: RequestContext) => !ctx.external && (ctx.permissions.has("hr.manage") || ctx.permissions.has("employee.manage"));
+
 // ── card ─────────────────────────────────────────────────────────────
 export const hrCardService = {
   /** The employee record linked to the signed-in user, if any ("Oma henkilöstökortti"). */
@@ -93,14 +141,54 @@ export const hrCardService = {
     const own = await repo.employeesOfUser(ctx.user.id);
     const e = own[0] ? await repo.findEmployee(own[0].id) : null;
     if (!e || e.archivedAt) return null;
-    const [assessments, qualifications] = await Promise.all([repo.listAssessments([e.id]), repo.listQualifications({ employeeId: e.id })]);
-    const missing: ("phone" | "emergency" | "sizes" | "selfAssessment" | "cards")[] = [];
-    if (!e.phone) missing.push("phone");
-    if (!e.emergencyContactName || !e.emergencyContactPhone) missing.push("emergency");
-    if (!e.jacketSize || !e.trousersSize || !e.shoeSize) missing.push("sizes");
-    if (!assessments.some((a) => a.kind === "SELF")) missing.push("selfAssessment");
-    if (qualifications.length === 0) missing.push("cards");
+    const missing = await missingOnCard(repo, e);
     return { employeeId: e.id, missing };
+  },
+
+  /**
+   * Whether a completion request can be sent for this card, and what is missing (hr.manage / employee.manage).
+   * `account` is false when the card is not linked to a user: the person must be invited first.
+   */
+  async completionStatus(ctx: RequestContext, employeeId: string) {
+    if (!canRequestCompletion(ctx)) throw new ForbiddenError("Missing permission hr.manage");
+    const repo = new HrRepo(readClient(), ctx.company.id);
+    const e = await repo.findEmployee(employeeId);
+    if (!e) throw new NotFoundError();
+    return { account: Boolean(e.userId), missing: e.archivedAt ? [] : await missingOnCard(repo, e) };
+  },
+
+  /** Sends the employee an e-mail asking them to complete their own details. */
+  async requestCompletion(ctx: RequestContext, employeeId: string) {
+    if (!canRequestCompletion(ctx)) throw new ForbiddenError("Missing permission hr.manage");
+    const repo = new HrRepo(readClient(), ctx.company.id);
+    const e = await repo.findEmployee(employeeId);
+    if (!e) throw new NotFoundError();
+    if (e.archivedAt) throw new ValidationError({ _form: ["validation.archived"] });
+    const user = e.userId ? await repo.findUser(e.userId) : null;
+    if (!user) throw new ValidationError({ _form: ["hr.completion.noAccount"] });
+    const missing = await missingOnCard(repo, e);
+    if (missing.length === 0) throw new ValidationError({ _form: ["hr.completion.nothingMissing"] });
+    if (!(await sendCompletionRequest(ctx, e, missing, user))) throw new ValidationError({ _form: ["hr.completion.mailFailed"] });
+    return { sent: true, missing };
+  },
+
+  /** Sends the request to every active employee with an account and something missing. */
+  async requestCompletionAll(ctx: RequestContext) {
+    if (!canRequestCompletion(ctx)) throw new ForbiddenError("Missing permission hr.manage");
+    const repo = new HrRepo(readClient(), ctx.company.id);
+    const employees = await repo.listEmployees({ archivedAt: null, status: "ACTIVE", userId: { not: null } });
+    const result = { sent: 0, complete: 0, failed: 0 };
+    for (const e of employees) {
+      const missing = await missingOnCard(repo, e);
+      if (missing.length === 0) {
+        result.complete++;
+        continue;
+      }
+      const user = await repo.findUser(e.userId as string);
+      if (user && (await sendCompletionRequest(ctx, e, missing, user))) result.sent++;
+      else result.failed++;
+    }
+    return result;
   },
 
   /** The personnel card, reduced to what the caller may see. */

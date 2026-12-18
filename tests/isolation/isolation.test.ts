@@ -584,6 +584,12 @@ const cases: Record<string, Case> = {
     await expectNotFound(companyAdminService.inviteEmployees(w.bCtx, { employeeIds: [w.hr.worker], roleIds: [bRole.id] }));
     await expectRejected(companyAdminService.inviteEmployees(w.bCtx, { employeeIds: [w.bhr.employee], roleIds: [w.ids.role] }));
   },
+  "hrCard.completionStatus": () => expectNotFound(hrCardService.completionStatus(w.bCtx, w.hr.worker)),
+  "hrCard.requestCompletion": () => expectNotFound(hrCardService.requestCompletion(w.bCtx, w.hr.worker)),
+  "hrCard.requestCompletionAll": async () => {
+    await hrCardService.requestCompletionAll(w.bCtx);
+    expect(await db.auditEvent.count({ where: { companyId: w.a.companyId, action: "employee.completion_request" } })).toBe(0);
+  },
   "hrCard.myMissing": async () => {
     expect((await hrCardService.myMissing(w.bCtx))?.employeeId).toBe(w.bhr.employee);
   },

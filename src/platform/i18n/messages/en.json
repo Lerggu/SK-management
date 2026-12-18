@@ -922,7 +922,8 @@
       "warehouse_order_gate_slot": "Warehouse order gate slot booked",
       "warehouse_order_close_remainder": "Rest of warehouse order closed",
       "warehouse_order_receipt_photo": "Warehouse receipt photo added",
-      "employee_link_user": "Personnel card linked to a user account"
+      "employee_link_user": "Personnel card linked to a user account",
+      "employee_completion_request": "Asked to complete own details"
     }
   },
   "errors": {
@@ -2208,7 +2209,9 @@
     "inviteInternalBody": "Hello {name},\n\n{inviter} has invited you to {company} in SK Management.\n\nSign in at {link} with \"Sign in with Microsoft\" using your work e-mail.\n\nThis is an automatic message from SK Management.",
     "inviteExternalBody": "Hello {name},\n\n{inviter} has invited you to {company} in SK Management.\n\nHow to sign in:\n1. Open {link}\n2. Press \"Send sign-in link\" (your e-mail address is already filled in).\n3. Open the link sent to your e-mail. It is valid for {minutes} minutes and works once.\n\nNo Microsoft account or password is needed. You can request a new sign-in link the same way at any time.\n\nThis is an automatic message from SK Management.",
     "warehouseOrderSubject": "Warehouse order {code}: {status}",
-    "warehouseOrderBody": "Warehouse order {code} ({site}, {warehouse}) is now: {status}.\n\nOpen the order: {link}\n\nThis is an automatic notification from SK Management."
+    "warehouseOrderBody": "Warehouse order {code} ({site}, {warehouse}) is now: {status}.\n\nOpen the order: {link}\n\nThis is an automatic notification from SK Management.",
+    "completionRequestSubject": "Complete your details – {company}",
+    "completionRequestBody": "Hi {name},\n\n{sender} asks you to complete your own details in the SK Management system of {company}. Missing from your personnel card:\n{items}\n\nOpen your personnel card: {link}\n\nSign in with your work e-mail (Microsoft account). This is an automatic message from SK Management."
   },
   "hse": {
     "incidentSeverity": {
@@ -3048,7 +3051,20 @@
     "edit": "Edit",
     "save": "Save",
     "addedBy": "Added by {name}",
-    "none": "–"
+    "none": "–",
+    "completion": {
+      "request": "Ask to complete details",
+      "requestAll": "Ask everyone to complete their details",
+      "confirmAll": "Send an e-mail request to everyone whose personnel card is missing details?",
+      "missing": "Missing from the details the person fills in themselves:",
+      "noAccountHint": "The person has no account yet. Invite them first under Settings → Members.",
+      "sent": "Request sent by e-mail.",
+      "sentAll": "Requests sent.",
+      "noAccount": "The person has no account. Invite them as a user first.",
+      "nothingMissing": "Nothing is missing from the person's details.",
+      "mailFailed": "Sending the e-mail failed.",
+      "noneToSend": "No one with an account is missing details."
+    }
   },
   "production": {
     "tabs": {

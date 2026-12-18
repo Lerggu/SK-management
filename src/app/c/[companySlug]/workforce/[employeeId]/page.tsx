@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { Pencil, UserRound } from "lucide-react";
+import { Mail, Pencil, UserRound } from "lucide-react";
 import { hasPermission } from "@/platform/authz";
 import { employeeService } from "@/modules/workforce/service";
 import { personalIdService } from "@/modules/workforce/personal-id.service";
@@ -17,7 +17,7 @@ import { loadOr404, requireCompanyContext } from "@/app/_lib/context";
 import { RatesSection } from "../../_components/rates";
 import { LinkedDocuments } from "../../_components/linked-documents";
 import { addEmployeeRateAction, archiveEmployeeAction, archiveEmployeeRateAction } from "../actions";
-import { hrAction, type HrOp } from "../hr-actions";
+import { hrAction, requestCompletionAction, type HrOp } from "../hr-actions";
 import { TabBar } from "../_components/hr/tabs";
 import { PersonalIdReveal } from "../_components/hr/personal-id-reveal";
 import { clearPersonalIdAction, revealPersonalIdAction, setPersonalIdAction } from "../personal-id-actions";
@@ -54,6 +54,10 @@ export default async function EmployeePage({ params, searchParams }: { params: P
     canPid ? personalIdService.status(ctx, employeeId) : Promise.resolve(null),
     card.can.editEmployment ? teamService.list(ctx).catch(() => ({ teams: [] })) : Promise.resolve({ teams: [] }),
   ]);
+  // What the person could still fill in themselves (HR and personnel managers; not on the own card).
+  const canRequest = !ctx.external && (hasPermission(ctx, "hr.manage") || hasPermission(ctx, "employee.manage")) && !card.access.self && !card.employee.archivedAt;
+  const td = await getTranslations("dashboard");
+  const completion = canRequest ? await hrCardService.completionStatus(ctx, employeeId).catch(() => null) : null;
   const act: Act = (op: HrOp, id: string) => hrAction.bind(null, companySlug, op, id);
   const available: Record<Tab, boolean> = {
     basics: true,
@@ -122,6 +126,23 @@ export default async function EmployeePage({ params, searchParams }: { params: P
           </div>
         )}
       </div>
+
+      {completion && completion.missing.length > 0 && (
+        <div className="mb-4 rounded-xl border border-sky-300 bg-sky-50/60 p-4 text-sm dark:bg-sky-950/20" data-testid="completion-request">
+          <p>
+            {th("completion.missing")} {completion.missing.map((m) => td(`completeProfileItems.${m}`)).join(", ")}.
+          </p>
+          {completion.account ? (
+            <div className="mt-3">
+              <ActionButton action={requestCompletionAction.bind(null, companySlug, e.id)} showSuccess>
+                <Mail aria-hidden /> {th("completion.request")}
+              </ActionButton>
+            </div>
+          ) : (
+            <p className="mt-2 text-muted-foreground">{th("completion.noAccountHint")}</p>
+          )}
+        </div>
+      )}
 
       <TabBar label={th("card")} items={TABS.filter((x) => available[x]).map((x) => ({ key: x, href: x === "basics" ? base : `${base}?tab=${x}`, label: th(`cardTabs.${x}`), active: x === tab }))} />
 
