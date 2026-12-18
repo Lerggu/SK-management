@@ -1,6 +1,6 @@
 # SK Management — roadmap
 
-- Päivitetty: 2026-12-14
+- Päivitetty: 2026-12-18
 - Lähteet: versioraportit [`V1_REPORT.md`](V1_REPORT.md) … [`V8_REPORT.md`](V8_REPORT.md) ja päätöskirjaukset [`adr/`](adr/)
 
 Tämä on yhteenveto siitä, missä ollaan ja mihin ollaan menossa. Yksityiskohdat ja perustelut ovat linkitetyissä raporteissa ja ADR:issä. Päivitä tämä tiedosto aina, kun jokin vaihe valmistuu tai omistaja tekee uuden päätöksen.
@@ -9,7 +9,7 @@ Merkinnät: ✅ valmis · 🟡 osittain tai jatkotyötä · ⏸️ odottaa omist
 
 ## 1. Missä ollaan
 
-Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jälkeen on tehty omistajan pyytämiä lisäosia. Järjestelmä julkaistaan Azureen automaattisesti `main`-haarasta. Uusimmat muutokset ovat varastotilausten osatoimitukset ja vastaanoton kuvat (2026-12-14) sekä porttiajan varaus (2026-12-13).
+Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jälkeen on tehty omistajan pyytämiä lisäosia. Järjestelmä julkaistaan Azureen automaattisesti `main`-haarasta. Uusimmat muutokset ovat porttiajan varaus jokaiselle varastotilauksen erälle (2026-12-18) sekä osatoimitukset ja vastaanoton kuvat (2026-12-14).
 
 ### Build Masterin julkaisut
 
@@ -70,9 +70,8 @@ Build Masterin kaikki kahdeksan julkaisua (V1–V8) ovat valmiita, ja niiden jä
 - ✅ **Varastotilausten jatko** on valmis ([0038](adr/0038-warehouse-orders.md)):
   - sähköposti-ilmoitukset ja vastaanotto materiaalieriksi (2026-12-11);
   - porttiajan varaus (2026-12-13);
-  - osatoimitukset ja vastaanoton valokuvat (2026-12-14).
-
-  Jatkossa voidaan lisätä porttiajan varaus myös myöhemmille erille.
+  - osatoimitukset ja vastaanoton valokuvat (2026-12-14);
+  - porttiajan varaus jokaiselle erälle (2026-12-18).
 - 💡 **Tekoälylle REST-rajapinta** (`/api/v1`) ([V8](V8_REPORT.md)).
 
 ## 3. Pelisäännöt

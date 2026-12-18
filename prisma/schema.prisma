@@ -1825,7 +1825,8 @@ model Delivery {
   materialBatches MaterialBatch[]
   cableDrums      CableDrum[]
 
-  warehouseOrders WarehouseOrder[]
+  warehouseOrders    WarehouseOrder[]
+  warehouseShipments WarehouseShipment[]
 
   @@unique([companyId, id])
   @@unique([companyId, siteId, id])
@@ -4591,7 +4592,8 @@ model WarehouseOrder {
   decisionNote  String?              @map("decision_note")
   warehouseNote String?              @map("warehouse_note")
   receiptNote   String?              @map("receipt_note")
-  /// The gate slot booked for the delivery (ADR 0038 follow-up).
+  /// The gate slot booked for the next arrival, before it is shipped (ADR 0038 follow-ups);
+  /// shipping moves it to the shipment.
   deliveryId    String?              @map("delivery_id") @db.Uuid
   submittedAt   DateTime?            @map("submitted_at") @db.Timestamptz(6)
   submittedById String?              @map("submitted_by") @db.Uuid
@@ -4670,11 +4672,14 @@ model WarehouseShipment {
   receivedAt   DateTime? @map("received_at") @db.Timestamptz(6)
   receivedById String?   @map("received_by") @db.Uuid
   receiptNote  String?   @map("receipt_note")
+  /// The gate slot this shipment arrives through (moved from the order when shipped).
+  deliveryId   String?   @map("delivery_id") @db.Uuid
 
-  company Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  order   WarehouseOrder          @relation(fields: [companyId, warehouseId, orderId], references: [companyId, warehouseId, id], onDelete: Restrict)
-  lines   WarehouseShipmentLine[]
-  photos  WarehouseReceiptPhoto[]
+  company  Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  order    WarehouseOrder          @relation(fields: [companyId, warehouseId, orderId], references: [companyId, warehouseId, id], onDelete: Restrict)
+  delivery Delivery?               @relation(fields: [companyId, deliveryId], references: [companyId, id], onDelete: Restrict)
+  lines    WarehouseShipmentLine[]
+  photos   WarehouseReceiptPhoto[]
 
   @@unique([companyId, id])
   @@unique([companyId, orderId, id])

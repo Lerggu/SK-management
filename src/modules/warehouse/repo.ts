@@ -97,7 +97,11 @@ export class WarehouseRepo {
         delivery: { select: { id: true, slotStart: true, slotEnd: true, status: true, gate: { select: { name: true } } } },
         lines: { include: { item: { select: { id: true, code: true, name: true, unit: true, balance: true } } }, orderBy: { position: "asc" } },
         shipments: {
-          include: { lines: true, photos: { select: { id: true, fileName: true, createdAt: true }, orderBy: { createdAt: "asc" } } },
+          include: {
+            lines: true,
+            photos: { select: { id: true, fileName: true, createdAt: true }, orderBy: { createdAt: "asc" } },
+            delivery: { select: { id: true, slotStart: true, slotEnd: true, status: true, gate: { select: { name: true } } } },
+          },
           orderBy: { number: "asc" },
         },
       },

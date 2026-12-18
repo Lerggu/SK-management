@@ -161,7 +161,7 @@ export async function archiveItemAction(slug: string, itemId: string, _: ActionS
 export async function bookGateSlotAction(slug: string, orderId: string, _: ActionState | null, formData: FormData): Promise<ActionState> {
   const ctx = await requireCompanyContext(slug);
   const r = await runAction(formData, () =>
-    warehouseOrderService.bookGateSlot(ctx, orderId, { gateId: str(formData, "gateId"), startTime: str(formData, "startTime"), slots: str(formData, "slots") }).then(() => undefined),
+    warehouseOrderService.bookGateSlot(ctx, orderId, { gateId: str(formData, "gateId"), date: str(formData, "date"), startTime: str(formData, "startTime"), slots: str(formData, "slots") }).then(() => undefined),
   );
   refresh(slug);
   revalidatePath(`/c/${slug}/logistics`, "layout");

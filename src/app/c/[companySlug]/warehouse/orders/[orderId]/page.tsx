@@ -74,7 +74,7 @@ export default async function WarehouseOrderPage({ params }: { params: Promise<{
               { label: t("warehouse"), value: [o.warehouse.name, o.warehouse.ownerName].filter(Boolean).join(" · ") },
               { label: t("neededBy"), value: o.neededBy ? fmtDate(format, o.neededBy) : null },
               { label: t("deliveryDate"), value: o.deliveryDate ? fmtDate(format, o.deliveryDate) : null },
-              { label: t("gateSlot"), value: o.delivery ? `${o.delivery.gate}, ${fmtDateTime(format, o.delivery.slotStart)}` : null },
+              { label: partial ? t("nextGateSlot") : t("gateSlot"), value: o.delivery ? `${o.delivery.gate}, ${fmtDateTime(format, o.delivery.slotStart)}` : null },
               { label: t("note"), value: o.note },
               { label: t("decisionNote"), value: o.decisionNote },
               { label: t("warehouseNote"), value: o.warehouseNote },
@@ -175,12 +175,17 @@ export default async function WarehouseOrderPage({ params }: { params: Promise<{
 
         {o.can.bookGateSlot && (
           <Section title={t("gateSlot")}>
-            <p className="mb-3 text-sm text-muted-foreground">{t("gateSlotHint")}</p>
+            <p className="mb-3 text-sm text-muted-foreground">{o.gateSlotNeedsDate ? t("gateSlotNextHint") : t("gateSlotHint")}</p>
             {gates.length === 0 ? (
               <p className="text-sm text-muted-foreground">{t("noGates")}</p>
             ) : (
-              <ActionForm action={bookGateSlotAction.bind(null, companySlug, o.id)} className="grid gap-2 sm:grid-cols-[1fr_8rem_10rem_auto] sm:items-end" data-testid="gate-slot-form">
+              <ActionForm
+                action={bookGateSlotAction.bind(null, companySlug, o.id)}
+                className={`grid gap-2 sm:items-end ${o.gateSlotNeedsDate ? "sm:grid-cols-[1fr_10rem_8rem_10rem_auto]" : "sm:grid-cols-[1fr_8rem_10rem_auto]"}`}
+                data-testid="gate-slot-form"
+              >
                 <SelectField name="gateId" label={t("gate")} options={gates.map((g) => ({ value: g.id, label: g.name }))} defaultValue={gates[0].id} />
+                {o.gateSlotNeedsDate && <TextField name="date" label={t("arrivalDate")} type="date" required defaultValue={todayInDisplayZone()} />}
                 <TextField name="startTime" label={t("startTime")} type="time" step={1800} defaultValue="08:00" required />
                 <SelectField name="slots" label={t("slots")} options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: `${n * 30} min` }))} defaultValue="1" />
                 <SubmitButton>{t("bookSlot")}</SubmitButton>
@@ -246,6 +251,11 @@ export default async function WarehouseOrderPage({ params }: { params: Promise<{
                       </li>
                     ))}
                   </ul>
+                  {sh.delivery && (
+                    <p className="mt-1 text-sm" data-testid="shipment-gate-slot">
+                      {t("gateSlot")}: {sh.delivery.gate}, {fmtDateTime(format, sh.delivery.slotStart)}
+                    </p>
+                  )}
                   {sh.note && <p className="mt-1 text-sm text-muted-foreground">{sh.note}</p>}
                   {sh.receiptNote && <p className="mt-1 text-sm">{sh.receiptNote}</p>}
                   {sh.photos.length > 0 && (

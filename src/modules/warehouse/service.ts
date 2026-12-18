@@ -195,19 +195,38 @@ function viewOrder(ctx: RequestContext, order: LoadedOrder, can: WarehouseCaps) 
           receivedQty: q(sl.receivedQty),
           note: sl.note,
         })),
+      delivery: deliveryView(sh.delivery),
       photos: sh.photos.map((p) => ({ id: p.id, fileName: p.fileName, createdAt: p.createdAt })),
       // The site adds photos of an arrived shipment (damage, packing slip).
       canAddPhotos: can.order && sh.photos.length < MAX_PHOTOS,
     })),
-    delivery: order.delivery ? { id: order.delivery.id, slotStart: order.delivery.slotStart, slotEnd: order.delivery.slotEnd, status: order.delivery.status, gate: order.delivery.gate.name } : null,
+    // The slot booked for the next arrival (moved to the shipment when it is shipped).
+    delivery: deliveryView(order.delivery),
     shortages: shortages(order.lines),
     can: {
       ...orderActions(status, can),
       createBatches: can.order && projectPermissions(ctx, order.projectId).has("material.manage"),
-      // The logistics manager books the arrival once the warehouse has confirmed the date.
-      bookGateSlot: (status === "CONFIRMED" || status === "SHIPPED") && !order.deliveryId && !!order.deliveryDate && can.approve && projectPermissions(ctx, order.projectId).has("delivery.manage"),
+      // The logistics manager books each arrival once the warehouse has confirmed the date.
+      bookGateSlot: gateSlotTarget(order) !== null && can.approve && projectPermissions(ctx, order.projectId).has("delivery.manage"),
     },
+    // A later shipment needs its own arrival date; the first one comes on the confirmed date.
+    gateSlotNeedsDate: gateSlotTarget(order)?.first === false,
   };
+}
+
+type DeliveryRow = { id: string; slotStart: Date; slotEnd: Date; status: string; gate: { name: string } } | null;
+const deliveryView = (d: DeliveryRow) => (d ? { id: d.id, slotStart: d.slotStart, slotEnd: d.slotEnd, status: d.status, gate: d.gate.name } : null);
+
+/**
+ * Which arrival a gate slot would be booked for: the shipment on its way
+ * (shipped, not yet received) or, when none is, the next shipment. Null when
+ * the order takes no slot now (not confirmed, closed, or already booked).
+ */
+function gateSlotTarget(order: LoadedOrder): { shipment: LoadedOrder["shipments"][number] | null; first: boolean } | null {
+  if (!(order.status === "CONFIRMED" || order.status === "SHIPPED" || order.status === "PARTIAL") || !order.deliveryDate) return null;
+  const open = openShipment(order);
+  if (open) return open.deliveryId ? null : { shipment: open, first: open.number === 1 };
+  return order.deliveryId ? null : { shipment: null, first: order.shipments.length === 0 };
 }
 
 /** Photos per shipment. */
@@ -542,14 +561,15 @@ export const warehouseOrderService = {
       // Nothing left after this shipment → it is the last one in any case.
       const leftAfter = order.lines.some((l) => (remaining.get(l.id) ?? 0) > toMilli(sent.find((x) => x.lineId === l.id)?.quantity ?? "0"));
       const isFinal = data.final || !leftAfter;
-      const shipment = await repo.createShipment({ warehouseId: order.warehouseId, orderId: order.id, number, isFinal, note: data.note, shippedAt: now, shippedById: ctx.user.id });
+      // The slot booked for this arrival goes with the shipment, so the next one can be booked.
+      const shipment = await repo.createShipment({ warehouseId: order.warehouseId, orderId: order.id, number, isFinal, note: data.note, shippedAt: now, shippedById: ctx.user.id, deliveryId: order.deliveryId });
       await repo.createShipmentLines(order.id, shipment.id, sent.map((l) => ({ orderLineId: l.lineId, shippedQty: l.quantity })));
       for (const l of sent) {
         const line = order.lines.find((x) => x.id === l.lineId)!;
         await repo.updateLine(l.lineId, { shippedQty: addQty(line.shippedQty, l.quantity) });
         await repo.addMovement({ warehouseId: order.warehouseId, itemId: line.itemId, kind: "ISSUE", quantity: `-${l.quantity}`, orderId: order.id, note: number > 1 ? `${code}/${number}` : code, movedById: ctx.user.id }).catch(mapStockError);
       }
-      await repo.updateOrder(order.id, { status: to, warehouseNote: data.note ?? order.warehouseNote, shippedAt: now, shippedById: ctx.user.id, updatedById: ctx.user.id });
+      await repo.updateOrder(order.id, { status: to, warehouseNote: data.note ?? order.warehouseNote, deliveryId: null, shippedAt: now, shippedById: ctx.user.id, updatedById: ctx.user.id });
       await writeAudit(tx, ctx, { action: "warehouse_order.ship", entityType: "warehouse_order", entityId: order.id, before: { status: order.status }, after: { status: to, shipment: number, final: isFinal, lines: sent, note: data.note } });
       return { id: order.id, status: to, shipmentId: shipment.id, shipment: number, final: isFinal };
     });
@@ -633,33 +653,52 @@ export const warehouseOrderService = {
   },
 
   /**
-   * Books a gate slot for a confirmed order on its delivery date: a normal
+   * Books a gate slot for the next arrival of a confirmed order: a normal
    * delivery in the site's gate schedule (gate hours and overlaps checked by
-   * the delivery service), linked to the order.
+   * the delivery service). The first arrival comes on the confirmed delivery
+   * date; a later shipment of a partly delivered order needs its own date.
+   * A slot for a shipment on its way is linked to that shipment, otherwise to
+   * the order until the next shipment leaves.
    */
   async bookGateSlot(ctx: RequestContext, orderId: string, input: GateSlotInput) {
     const data = parseInput(gateSlotSchema, input);
     const repo = new WarehouseRepo(readClient(), ctx.company.id);
     const { order } = await loadOrder(repo, ctx, orderId, "approve");
-    if (!(order.status === "CONFIRMED" || order.status === "SHIPPED") || !order.deliveryDate) throw new ValidationError({ _form: ["warehouse.wrongStatus"] });
-    if (order.deliveryId) throw new ValidationError({ _form: ["warehouse.slotAlreadyBooked"] });
-    const code = orderCode(order.number);
-    const summary = order.lines.map((l) => `${l.item.code} ${(l.confirmedQty ?? l.requestedQty).toString().replace(".", ",")} ${l.item.unit}`).join(", ");
+    const target = gateSlotTarget(order);
+    if (!target) {
+      const booked = (order.status === "CONFIRMED" || order.status === "SHIPPED" || order.status === "PARTIAL") && !!order.deliveryDate;
+      throw new ValidationError({ _form: [booked ? "warehouse.slotAlreadyBooked" : "warehouse.wrongStatus"] });
+    }
+    const date = target.first ? (data.date ?? order.deliveryDate!) : data.date;
+    if (!date) throw new ValidationError({ date: ["validation.required"] });
+    const number = target.shipment?.number ?? order.shipments.length + 1;
+    const code = number > 1 ? `${orderCode(order.number)}/${number}` : orderCode(order.number);
+    const fmt = (v: { toString(): string }, unit: string, itemCode: string) => `${itemCode} ${v.toString().replace(".", ",")} ${unit}`;
+    // What arrives: the shipment's lines, or what is still to ship.
+    const remaining = remainingToShip(order.lines);
+    const parts = target.shipment
+      ? target.shipment.lines.map((sl) => {
+          const l = order.lines.find((x) => x.id === sl.orderLineId)!;
+          return fmt(sl.shippedQty, l.item.unit, l.item.code);
+        })
+      : order.lines.filter((l) => (remaining.get(l.id) ?? 0) > 0).map((l) => fmt(fromMilli(remaining.get(l.id)!), l.item.unit, l.item.code));
     const delivery = await deliveryService.create(ctx, {
       siteId: order.siteId,
       gateId: data.gateId,
       supplier: [order.warehouse.name, order.warehouse.ownerName].filter(Boolean).join(" / ").slice(0, 120),
-      material: `${code}: ${summary}`.slice(0, 200),
-      quantity: `${order.lines.length} riviä`,
-      date: order.deliveryDate.toISOString().slice(0, 10),
+      material: `${code}: ${parts.join(", ")}`.slice(0, 200),
+      quantity: `${parts.length} riviä`,
+      date: date.toISOString().slice(0, 10),
       startTime: data.startTime,
       slots: data.slots,
       notes: code,
     });
     return runInTransaction(async (tx) => {
-      await new WarehouseRepo(tx, ctx.company.id).updateOrder(order.id, { deliveryId: delivery.id, updatedById: ctx.user.id });
-      await writeAudit(tx, ctx, { action: "warehouse_order.gate_slot", entityType: "warehouse_order", entityId: order.id, after: { deliveryId: delivery.id, gateId: data.gateId, startTime: data.startTime, slots: data.slots } });
-      return { id: order.id, deliveryId: delivery.id };
+      const w = new WarehouseRepo(tx, ctx.company.id);
+      if (target.shipment) await w.updateShipment(target.shipment.id, { deliveryId: delivery.id });
+      else await w.updateOrder(order.id, { deliveryId: delivery.id, updatedById: ctx.user.id });
+      await writeAudit(tx, ctx, { action: "warehouse_order.gate_slot", entityType: "warehouse_order", entityId: order.id, after: { deliveryId: delivery.id, shipment: number, gateId: data.gateId, date: date.toISOString().slice(0, 10), startTime: data.startTime, slots: data.slots } });
+      return { id: order.id, deliveryId: delivery.id, shipment: number };
     });
   },
 

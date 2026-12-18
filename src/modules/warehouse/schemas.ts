@@ -97,8 +97,13 @@ export const receiveSchema = z.object({
 });
 export type ReceiveInput = z.input<typeof receiveSchema>;
 
-/** Gate slot for a confirmed order: gate, start time (HH:MM) and 30-minute slots; the date is the confirmed delivery date. */
+/**
+ * Gate slot for the next arrival of a confirmed order: gate, start time (HH:MM)
+ * and 30-minute slots. The first arrival comes on the confirmed delivery date;
+ * a later shipment needs its own date.
+ */
 export const gateSlotSchema = z.object({
+  date: optionalDate(),
   gateId: uuid(),
   startTime: z.string().trim().regex(/^([01]?\d|2[0-3])[:.][0-5]\d$/, "validation.time").transform((s) => s.replace(".", ":").padStart(5, "0")),
   slots: z.preprocess((v) => (v === "" || v === undefined ? 1 : Number(v)), z.number().int().min(1).max(8)).optional().default(1),
