@@ -153,7 +153,16 @@
       "warehouse": "Varastotilaus"
     },
     "hrExpiring": "Vanhenevat kortit ja koulutukset",
-    "hrOrientations": "Avoimet perehdytykset"
+    "hrOrientations": "Avoimet perehdytykset",
+    "completeProfile": "Täydennä omat tietosi",
+    "completeProfileHint": "Henkilökortiltasi puuttuu:",
+    "completeProfileItems": {
+      "phone": "puhelinnumero",
+      "emergency": "lähiomaisen yhteystieto",
+      "sizes": "vaatekoot",
+      "selfAssessment": "osaamisen itsearvio",
+      "cards": "pätevyyskortit"
+    }
   },
   "projects": {
     "title": "Projektit",
@@ -548,7 +557,13 @@
     "noProjectsBadge": "Ei projekteja",
     "noProjectsHint": "Ulkoinen käyttäjä ei näe portaalissa mitään ennen kuin hänet lisätään projektiin (Projekti → Henkilöt).",
     "rolePermissionCount": "{count, plural, one {# oikeus} other {# oikeutta}} – näytä ja muokkaa",
-    "showMore": "Näytä lisää"
+    "showMore": "Näytä lisää",
+    "inviteEmployees": "Kutsu henkilöstöä käyttäjiksi",
+    "inviteEmployeesHint": "Henkilörekisterin henkilöt, joilla on sähköpostiosoite mutta ei vielä tunnuksia. Valitut saavat kutsun sähköpostiinsa ja heidän henkilökorttinsa liitetään tunnukseen, joten he voivat täydentää omat tietonsa ja osaamisensa itse.",
+    "inviteEmployeesPeople": "Henkilöt",
+    "inviteEmployeesSend": "Lähetä kutsut valituille",
+    "inviteEmployeesDone": "Kutsut käsitelty.",
+    "inviteEmployeesPartial": "Osa kutsuista epäonnistui. Tarkista listalle jääneiden sähköpostiosoitteet."
   },
   "audit": {
     "actions": {
@@ -906,7 +921,8 @@
       "takt_activity_sub_done": "Aliurakoitsija ilmoitti tehtävän valmiiksi",
       "warehouse_order_gate_slot": "Varastotilauksen porttiaika varattu",
       "warehouse_order_close_remainder": "Varastotilauksen loput suljettu",
-      "warehouse_order_receipt_photo": "Varastotilauksen vastaanottokuva lisätty"
+      "warehouse_order_receipt_photo": "Varastotilauksen vastaanottokuva lisätty",
+      "employee_link_user": "Henkilökortti liitetty käyttäjätunnukseen"
     }
   },
   "errors": {

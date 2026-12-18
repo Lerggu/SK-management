@@ -11,6 +11,38 @@ export class CompanyScopedRepo {
     readonly companyId: string,
   ) {}
 
+  /** Active employees with an e-mail address and no user account linked yet. */
+  listEmployeesWithoutUser() {
+    return this.tx.employee.findMany({
+      where: { companyId: this.companyId, archivedAt: null, status: "ACTIVE", userId: null, email: { not: null } },
+      select: { id: true, firstName: true, lastName: true, email: true, jobTitle: true },
+      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+    });
+  }
+
+  /**
+   * Links the person's employee card to their user account when the e-mail matches exactly one
+   * unlinked card and the user has no card yet. Returns the linked employee id, else null.
+   */
+  async linkEmployeeByEmail(userId: string, email: string, actorId: string) {
+    if (await this.tx.employee.findFirst({ where: { companyId: this.companyId, userId, archivedAt: null }, select: { id: true } })) return null;
+    const matches = await this.tx.employee.findMany({
+      where: { companyId: this.companyId, archivedAt: null, userId: null, email: { equals: email, mode: "insensitive" } },
+      select: { id: true },
+      take: 2,
+    });
+    if (matches.length !== 1) return null;
+    await this.tx.employee.update({ where: { id: matches[0].id }, data: { userId, updatedById: actorId } });
+    return matches[0].id;
+  }
+
+  findMemberUserByEmail(email: string) {
+    return this.tx.companyMembership.findFirst({
+      where: { companyId: this.companyId, user: { email: { equals: email, mode: "insensitive" } } },
+      select: { id: true, userId: true, roles: { select: { role: { select: { templateKey: true } } } } },
+    });
+  }
+
   getCompany() {
     return this.tx.company.findFirst({ where: { id: this.companyId, archivedAt: null } });
   }

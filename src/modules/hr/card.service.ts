@@ -83,6 +83,26 @@ export const hrCardService = {
     return own[0]?.id ?? null;
   },
 
+  /**
+   * What the signed-in person could still fill in on their own card (dashboard reminder).
+   * Only things the employee may enter themselves; null when there is no own card.
+   */
+  async myMissing(ctx: RequestContext) {
+    if (ctx.external) return null;
+    const repo = new HrRepo(readClient(), ctx.company.id);
+    const own = await repo.employeesOfUser(ctx.user.id);
+    const e = own[0] ? await repo.findEmployee(own[0].id) : null;
+    if (!e || e.archivedAt) return null;
+    const [assessments, qualifications] = await Promise.all([repo.listAssessments([e.id]), repo.listQualifications({ employeeId: e.id })]);
+    const missing: ("phone" | "emergency" | "sizes" | "selfAssessment" | "cards")[] = [];
+    if (!e.phone) missing.push("phone");
+    if (!e.emergencyContactName || !e.emergencyContactPhone) missing.push("emergency");
+    if (!e.jacketSize || !e.trousersSize || !e.shoeSize) missing.push("sizes");
+    if (!assessments.some((a) => a.kind === "SELF")) missing.push("selfAssessment");
+    if (qualifications.length === 0) missing.push("cards");
+    return { employeeId: e.id, missing };
+  },
+
   /** The personnel card, reduced to what the caller may see. */
   async get(ctx: RequestContext, employeeId: string) {
     const repo = new HrRepo(readClient(), ctx.company.id);

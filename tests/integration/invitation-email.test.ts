@@ -104,4 +104,53 @@ describe("invitation e-mail", () => {
     }
     expect(await db.user.count({ where: { email } })).toBe(0);
   });
+
+  it("invites employees from the register in one go and links their cards", async () => {
+    useMailer();
+    const { employeeService } = await import("@/modules/workforce/service");
+    const { hrCardService } = await import("@/modules/hr/card.service");
+    const mk = (n: string, email?: string) => employeeService.create(t.ownerCtx, { employeeNumber: uniq("E"), firstName: n, lastName: "Rekisteri", email });
+    const a = await mk("Aino", `${uniq("aino")}@example.test`);
+    const b = await mk("Bertta", `${uniq("bertta")}@Example.test`);
+    const noMail = await mk("Cecilia");
+    const list = await companyAdminService.employeesWithoutAccount(t.ownerCtx);
+    expect(list.map((e) => e.id)).toEqual(expect.arrayContaining([a.id, b.id]));
+    expect(list.map((e) => e.id)).not.toContain(noMail.id);
+
+    // External roles are never given to own personnel.
+    await expect(companyAdminService.inviteEmployees(t.ownerCtx, { employeeIds: [a.id], roleIds: [await t.roleId("SUBCONTRACTOR")] })).rejects.toBeInstanceOf(ValidationError);
+    const pm2 = await createMember(t, "PROJECT_MANAGER");
+    await expect(companyAdminService.inviteEmployees(pm2, { employeeIds: [a.id], roleIds: [await t.roleId("EMPLOYEE")] })).rejects.toBeInstanceOf(ForbiddenError);
+
+    const res = await companyAdminService.inviteEmployees(t.ownerCtx, { employeeIds: [a.id, b.id], roleIds: [await t.roleId("EMPLOYEE")] });
+    expect(res).toMatchObject({ invited: 2, linked: 0, mailed: 2, failed: [] });
+    const rows = await db.employee.findMany({ where: { id: { in: [a.id, b.id] } }, select: { id: true, userId: true, email: true } });
+    expect(rows.every((r) => r.userId)).toBe(true);
+    expect(await db.auditEvent.count({ where: { companyId: t.companyId, action: "employee.link_user", entityId: { in: [a.id, b.id] } } })).toBe(2);
+    expect((await companyAdminService.employeesWithoutAccount(t.ownerCtx)).map((e) => e.id)).not.toContain(a.id);
+
+    // The invited person sees what is still missing from their own card.
+    const ownUserId = rows.find((r) => r.id === a.id)!.userId!;
+    await db.companyMembership.updateMany({ where: { companyId: t.companyId, userId: ownUserId }, data: { status: "ACTIVE", acceptedAt: new Date() } });
+    const own = await contextFor(t, ownUserId);
+    expect(await hrCardService.myMissing(own)).toEqual({ employeeId: a.id, missing: ["phone", "emergency", "sizes", "selfAssessment", "cards"] });
+    expect(await hrCardService.myMissing(t.ownerCtx)).toBeNull();
+  });
+
+  it("links the card when a member's e-mail is added to an employee, or the member is invited later", async () => {
+    setMailerForTests(null);
+    const { employeeService } = await import("@/modules/workforce/service");
+    const email = `${uniq("late")}@example.test`;
+    const m = await invite("SUPERVISOR", email);
+    const e = await employeeService.create(t.ownerCtx, { employeeNumber: uniq("E"), firstName: "Late", lastName: "Linkki", email: email.toUpperCase() });
+    expect(e.userId).toBe(m.userId);
+    // A second card with the same e-mail stays unlinked: one card per person.
+    const e2 = await employeeService.create(t.ownerCtx, { employeeNumber: uniq("E"), firstName: "Late", lastName: "Kakkonen", email });
+    expect(e2.userId).toBeNull();
+    // External members are never linked to a personnel card.
+    const extMail = `${uniq("ext")}@example.test`;
+    const e3 = await employeeService.create(t.ownerCtx, { employeeNumber: uniq("E"), firstName: "Eka", lastName: "Ulkoinen", email: extMail });
+    await invite("SUBCONTRACTOR", extMail);
+    expect((await db.employee.findUniqueOrThrow({ where: { id: e3.id } })).userId).toBeNull();
+  });
 });

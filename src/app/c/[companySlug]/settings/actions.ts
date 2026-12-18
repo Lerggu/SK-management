@@ -26,6 +26,19 @@ export async function inviteMemberAction(slug: string, _: ActionState | null, fo
   return r.ok ? { ok: true, message: sent ? "settings.inviteSent" : "settings.inviteSavedNoMail" } : r;
 }
 
+/** Invites the chosen employees from the personnel register with the same roles and projects. */
+export async function inviteEmployeesAction(slug: string, _: ActionState | null, formData: FormData): Promise<ActionState> {
+  const ctx = await requireCompanyContext(slug);
+  let failed = 0;
+  const r = await runAction(formData, async () => {
+    const res = await companyAdminService.inviteEmployees(ctx, { employeeIds: formData.getAll("employeeIds").map(String), roleIds: roleIds(formData), projectIds: formData.getAll("projectIds").map(String) });
+    failed = res.failed.length;
+  });
+  revalidatePath(`/c/${slug}/settings/members`);
+  if (!r.ok) return r;
+  return failed > 0 ? { ok: false, message: "settings.inviteEmployeesPartial" } : { ok: true, message: "settings.inviteEmployeesDone" };
+}
+
 export async function resendInviteAction(slug: string, membershipId: string): Promise<ActionState> {
   const ctx = await requireCompanyContext(slug);
   const r = await runAction(null, () => companyAdminService.resendInvite(ctx, membershipId).then(() => undefined));

@@ -1,4 +1,5 @@
 import type { Prisma, Tx } from "@/platform/db";
+import { EXTERNAL_TEMPLATE_KEYS } from "@/platform/authz";
 
 /** Company-scoped employee repository. */
 export class EmployeeRepo {
@@ -37,6 +38,17 @@ export class EmployeeRepo {
 
   update(id: string, data: Prisma.EmployeeUncheckedUpdateInput) {
     return this.tx.employee.update({ where: { id, companyId: this.companyId }, data });
+  }
+
+  /** An internal member with this e-mail who has no employee card yet (for linking the card). */
+  async unlinkedMemberByEmail(email: string) {
+    const m = await this.tx.companyMembership.findFirst({
+      where: { companyId: this.companyId, user: { email: { equals: email, mode: "insensitive" } } },
+      select: { userId: true, roles: { select: { role: { select: { templateKey: true } } } } },
+    });
+    if (!m || m.roles.some((r) => r.role.templateKey !== null && EXTERNAL_TEMPLATE_KEYS.has(r.role.templateKey))) return null;
+    const taken = await this.tx.employee.findFirst({ where: { companyId: this.companyId, userId: m.userId, archivedAt: null }, select: { id: true } });
+    return taken ? null : m.userId;
   }
 
   isCompanyMember(userId: string) {

@@ -80,6 +80,8 @@ export const employeeService = {
       runInTransaction(async (tx) => {
         const repo = new EmployeeRepo(tx, ctx.company.id);
         if (data.userId && !(await repo.isCompanyMember(data.userId))) throw new ValidationError({ userId: ["validation.invalidOption"] });
+        // A member with the same e-mail gets the card linked, so they can fill in their own details.
+        if (!data.userId && data.email) data.userId = await repo.unlinkedMemberByEmail(data.email);
         const employee = await repo.create({ ...data, createdById: ctx.user.id, updatedById: ctx.user.id });
         await writeAudit(tx, ctx, { action: "employee.create", entityType: "employee", entityId: employee.id, after: employee });
         return toEmployeeView(ctx, employee);
@@ -101,6 +103,10 @@ export const employeeService = {
         if (!before) throw new NotFoundError();
         if (before.archivedAt) throw new ValidationError({ _form: ["validation.archived"] });
         if (data.userId && !(await repo.isCompanyMember(data.userId))) throw new ValidationError({ userId: ["validation.invalidOption"] });
+        if (keepUser && !before.userId && data.email) {
+          const userId = await repo.unlinkedMemberByEmail(data.email);
+          if (userId) data.userId = userId;
+        }
         const after = await repo.update(before.id, { ...data, updatedById: ctx.user.id });
         await writeAudit(tx, ctx, { action: "employee.update", entityType: "employee", entityId: after.id, before, after, diff: true });
         return toEmployeeView(ctx, after);

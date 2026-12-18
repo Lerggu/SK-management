@@ -25,6 +25,14 @@ export const inviteMemberSchema = z.object({
 });
 export type InviteMemberInput = z.input<typeof inviteMemberSchema>;
 
+/** Inviting several employees from the personnel register at once (same roles and projects for all). */
+export const inviteEmployeesSchema = z.object({
+  employeeIds: z.array(uuid()).min(1, "validation.required").max(200),
+  roleIds: z.array(uuid()).min(1, "validation.roleRequired"),
+  projectIds: z.array(uuid()).max(50).default([]),
+});
+export type InviteEmployeesInput = z.input<typeof inviteEmployeesSchema>;
+
 export const updateMemberRolesSchema = z.object({
   roleIds: z.array(uuid()).min(1, "validation.roleRequired"),
 });
