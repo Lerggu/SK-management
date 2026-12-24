@@ -4342,7 +4342,10 @@ model SalesDocumentLine {
   /// Rental period of the line (both or neither); printed under the item with the number of days.
   rentalStart  DateTime? @map("rental_start") @db.Date
   rentalEnd    DateTime? @map("rental_end") @db.Date
-  /// round(quantity × unit price × (1 − discount %), 2), without VAT.
+  /// Days billed for the rental period (both days included). When set, the amount is
+  /// quantity × rental days × unit price (the price is per day); null bills quantity × unit price.
+  rentalDays   Int?      @map("rental_days")
+  /// round(quantity × rental days (when set) × unit price × (1 − discount %), 2), without VAT.
   amount       Decimal  @db.Decimal(14, 2)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   createdById  String?  @map("created_by") @db.Uuid

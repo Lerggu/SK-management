@@ -167,7 +167,7 @@ function pdfInput(doc: SalesDocumentWithLines, settings: Settings, issue?: { num
       discountPct: l.discountPct.toString(),
       vatRate: l.vatRate.toString(),
       deliveryTime: l.deliveryTime,
-      rental: l.rentalStart && l.rentalEnd ? { start: l.rentalStart, end: l.rentalEnd, days: rentalDays(l.rentalStart, l.rentalEnd) } : null,
+      rental: l.rentalStart && l.rentalEnd ? { start: l.rentalStart, end: l.rentalEnd, days: rentalDays(l.rentalStart, l.rentalEnd), billed: l.rentalDays !== null } : null,
       amount: l.amount.toFixed(2),
     })),
     totals: presentTotals(totals),
@@ -215,6 +215,8 @@ async function audit(tx: SalesRepo["tx"], ctx: RequestContext, action: string, e
 /** A line as stored: credit note lines are negative, the amount is always derived. */
 function lineData(kind: SalesDocumentKind, input: ReturnType<typeof salesLineSchema.parse>) {
   const quantity = kind === "CREDIT_NOTE" ? D(input.quantity).negated() : D(input.quantity);
+  // A rental period makes the line quantity × days × daily price.
+  const days = input.rentalStart && input.rentalEnd ? rentalDays(input.rentalStart, input.rentalEnd) : null;
   return {
     productCode: input.productCode,
     name: input.name,
@@ -227,7 +229,8 @@ function lineData(kind: SalesDocumentKind, input: ReturnType<typeof salesLineSch
     deliveryTime: input.deliveryTime,
     rentalStart: input.rentalStart,
     rentalEnd: input.rentalEnd,
-    amount: lineAmount({ quantity, unitPrice: input.unitPrice, discountPct: input.discountPct }),
+    rentalDays: days,
+    amount: lineAmount({ quantity, unitPrice: input.unitPrice, discountPct: input.discountPct, rentalDays: days }),
   };
 }
 
@@ -339,7 +342,8 @@ async function copyToDraft(ctx: RequestContext, sourceId: string, from: SalesDoc
             deliveryTime: l.deliveryTime,
             rentalStart: l.rentalStart,
             rentalEnd: l.rentalEnd,
-            amount: lineAmount({ quantity, unitPrice: l.unitPrice, discountPct: l.discountPct }),
+            rentalDays: l.rentalDays,
+            amount: lineAmount({ quantity, unitPrice: l.unitPrice, discountPct: l.discountPct, rentalDays: l.rentalDays }),
             createdById: ctx.user.id,
             updatedById: ctx.user.id,
           };
@@ -422,7 +426,8 @@ export const salesDocumentService = {
         amount: l.amount.toFixed(2),
         /** The quantity as typed in the form (credit note lines are shown positive there). */
         formQuantity: l.quantity.abs().toString(),
-        rentalDays: l.rentalStart && l.rentalEnd ? rentalDays(l.rentalStart, l.rentalEnd) : null,
+        /** Days of the period for display; `rentalDays` (stored) tells whether they are billed. */
+        periodDays: l.rentalStart && l.rentalEnd ? rentalDays(l.rentalStart, l.rentalEnd) : null,
       })),
       totals: presentTotals(totals),
       referenceNumberFormatted: doc.referenceNumber ? formatReference(doc.referenceNumber) : null,

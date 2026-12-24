@@ -115,7 +115,7 @@ export default async function SalesDocumentPage({ params, searchParams }: { para
                         <div>{l.name}</div>
                         {l.rentalStart && l.rentalEnd && (
                           <div className="text-xs text-muted-foreground" data-testid="line-rental">
-                            {t("line.rentalPeriod")}: {fmtDate(format, l.rentalStart)} – {fmtDate(format, l.rentalEnd)} ({t("line.rentalDays", { count: l.rentalDays ?? 0 })})
+                            {t("line.rentalPeriod")}: {fmtDate(format, l.rentalStart)} – {fmtDate(format, l.rentalEnd)} {l.rentalDays !== null ? `· ${t("line.rentalBilled", { count: l.rentalDays })}` : `(${t("line.rentalDays", { count: l.periodDays ?? 0 })})`}
                           </div>
                         )}
                         {l.deliveryTime && (

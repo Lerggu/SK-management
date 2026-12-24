@@ -92,7 +92,7 @@ export class SalesRepo {
         sentAt: true,
         sendCount: true,
         projectId: true,
-        lines: { select: { quantity: true, unitPrice: true, discountPct: true, vatRate: true } },
+        lines: { select: { quantity: true, unitPrice: true, discountPct: true, vatRate: true, rentalDays: true } },
         vatMode: true,
       },
     });

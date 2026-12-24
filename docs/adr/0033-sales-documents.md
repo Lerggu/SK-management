@@ -20,7 +20,7 @@ Until now invoicing produced invoice candidates and file exports for the account
 |---|---|
 | `billing_settings` | Seller details, bank account, e-invoice address, domicile, logo, payment term, default VAT, the two number series, rental and sales terms. One row per company. |
 | `sales_documents` | Order confirmation, invoice or credit note: buyer snapshot, delivery and reference fields, dates, VAT mode, chosen terms (copied, editable in the draft), and once issued the number, reference number, totals and the stored PDF (key, SHA-256, size). |
-| `sales_document_lines` | Code, name, description, quantity, unit, unit price, discount %, VAT %, delivery time, optional rental period (start and end, owner request 2026-12-24), amount. |
+| `sales_document_lines` | Code, name, description, quantity, unit, unit price, discount %, VAT %, delivery time, optional rental period (start, end and billed days, owner request 2026-12-24), amount. |
 | `sales_document_sends` | Append-only log of every e-mail: recipient, copies, subject, time, sender. |
 
 All four are company-scoped, under row-level security (ADR 0022), with composite foreign keys to customers, projects and the source document.
@@ -30,7 +30,7 @@ All four are company-scoped, under row-level security (ADR 0022), with composite
 - **Series:** order confirmations have their own series; invoices and credit notes share one (partial unique indexes).
 - **Sending** e-mails the stored PDF as an attachment (a draft is issued first). Re-sending sends the same bytes. Replies go to the sender and the billing e-mail. Every send is logged and audited.
 - **Correcting:** an invoice is never voided or changed; it is corrected with a credit note (a copy with negated lines, which can be trimmed for a partial credit). An order confirmation can be voided with a reason.
-- **Rental period** on a line is optional (both dates or neither). It is printed under the item with the number of days, both days included as the rental terms say; the quantity is still entered by hand, because the price may be per day, week or month.
+- **Rental period** on a line is optional (both dates or neither). With a period the quantity is the number of items, the unit price is the daily rent and the amount is quantity × rental days × unit price (both days included, as the rental terms say; owner decision 2026-12-24). The days are stored on the line (`rental_days`) and checked by the database; lines saved before this keep their amounts. The period and the days are printed under the item.
 - **Order → invoice** copies the buyer, references, delivery details and lines into a new invoice draft.
 
 ### Integrity in the database
