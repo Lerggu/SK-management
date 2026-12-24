@@ -10,6 +10,7 @@ import {
   isValidIban,
   lineAmount,
   parseEmailList,
+  rentalDays,
   virtualBarcode,
 } from "./rules";
 
@@ -122,5 +123,14 @@ describe("parseEmailList", () => {
     expect(parseEmailList("A@x.fi, b@y.fi; a@x.fi")).toEqual(["a@x.fi", "b@y.fi"]);
     expect(parseEmailList("")).toEqual([]);
     expect(parseEmailList("a@x.fi, nope")).toBeNull();
+  });
+});
+
+describe("rentalDays", () => {
+  const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
+  it("counts both the first and the last day", () => {
+    expect(rentalDays(d("2026-11-24"), d("2026-12-22"))).toBe(29);
+    expect(rentalDays(d("2026-12-22"), d("2026-12-22"))).toBe(1);
+    expect(rentalDays(d("2026-12-31"), d("2027-01-01"))).toBe(2);
   });
 });

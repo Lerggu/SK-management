@@ -4339,6 +4339,9 @@ model SalesDocumentLine {
   vatRate      Decimal  @map("vat_rate") @db.Decimal(5, 2)
   /// Delivery time of the line, free text (e.g. "vko 50" or a date).
   deliveryTime String?  @map("delivery_time")
+  /// Rental period of the line (both or neither); printed under the item with the number of days.
+  rentalStart  DateTime? @map("rental_start") @db.Date
+  rentalEnd    DateTime? @map("rental_end") @db.Date
   /// round(quantity × unit price × (1 − discount %), 2), without VAT.
   amount       Decimal  @db.Decimal(14, 2)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
