@@ -1080,7 +1080,8 @@
     "reverseChargeVat": "Käännetty verovelvollisuus vaatii ostajan Y-tunnuksen tai ALV-tunnisteen",
     "areaOutside": "Alue ei mahdu kartalle",
     "quantity": "Anna määrä, enintään kolme desimaalia",
-    "quantityPositive": "Määrän on oltava suurempi kuin nolla"
+    "quantityPositive": "Määrän on oltava suurempi kuin nolla",
+    "rentalUnitDays": "Vuokrapäivät lasketaan jaksosta. Anna määräksi kappalemäärä ja yksiköksi esim. kpl, tai poista vuokrajakso."
   },
   "time": {
     "title": "Tunnit",
@@ -3830,8 +3831,9 @@
       "rentalPeriod": "Vuokra-aika",
       "rentalStart": "Vuokra alkaa",
       "rentalEnd": "Vuokra päättyy",
-      "rentalHint": "Valinnainen. Molemmat päivät lasketaan mukaan; jakso ja päivien määrä tulostuvat rivin alle. Määrä syötetään edelleen itse.",
-      "rentalDays": "{count} pv"
+      "rentalHint": "Valinnainen. Kun jakso on annettu, a-hinta on vuorokausivuokra ja rivin summa lasketaan: määrä × vuokrapäivät × a-hinta. Molemmat päivät lasketaan mukaan. Määrä on laitteiden kappalemäärä.",
+      "rentalDays": "{count} pv",
+      "rentalBilled": "{count} pv × a-hinta/pv"
     },
     "addLine": "Lisää rivi",
     "saveLine": "Tallenna rivi",

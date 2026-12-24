@@ -26,6 +26,14 @@ describe("lineAmount", () => {
     expect(lineAmount({ quantity: "7", unitPrice: "12.99", discountPct: "12.5" }).toFixed(2)).toBe("79.56");
   });
 
+  it("multiplies by the rental days when the line has a period", () => {
+    // 2 machines × 29 days × 85.00 per day
+    expect(lineAmount({ quantity: "2", unitPrice: "85.00", rentalDays: 29 }).toFixed(2)).toBe("4930.00");
+    expect(lineAmount({ quantity: "2", unitPrice: "85.00", rentalDays: null }).toFixed(2)).toBe("170.00");
+    expect(lineAmount({ quantity: "-1", unitPrice: "85.00", discountPct: "10", rentalDays: 7 }).toFixed(2)).toBe("-535.50");
+    expect(documentTotals([{ quantity: "2", unitPrice: "85.00", vatRate: "25.5", rentalDays: 29 }], "STANDARD").gross.toFixed(2)).toBe("6187.15");
+  });
+
   it("keeps credit note lines negative and rounds away from zero", () => {
     expect(lineAmount({ quantity: "-3", unitPrice: "10", discountPct: "10" }).toFixed(2)).toBe("-27.00");
     expect(lineAmount({ quantity: "-1.235", unitPrice: "1" }).toFixed(2)).toBe("-1.24");

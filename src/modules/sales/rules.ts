@@ -21,12 +21,14 @@ export interface PricedLineInput {
   unitPrice: Prisma.Decimal.Value;
   discountPct?: Prisma.Decimal.Value | null;
   vatRate: Prisma.Decimal.Value;
+  /** Days billed on a rental line: the unit price is then per day. */
+  rentalDays?: number | null;
 }
 
-/** round(quantity × unit price × (1 − discount %), 2) — matches CHECK sales_document_lines_amount. */
+/** round(quantity × rental days (when set) × unit price × (1 − discount %), 2) — matches CHECK sales_document_lines_amount. */
 export function lineAmount(l: Omit<PricedLineInput, "vatRate">): Decimal {
   const discount = D(l.discountPct ?? 0);
-  return roundCents(D(l.quantity).times(D(l.unitPrice)).times(D(1).minus(discount.div(100))));
+  return roundCents(D(l.quantity).times(l.rentalDays ?? 1).times(D(l.unitPrice)).times(D(1).minus(discount.div(100))));
 }
 
 export interface VatGroup {

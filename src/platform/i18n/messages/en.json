@@ -1080,7 +1080,8 @@
     "reverseChargeVat": "Reverse charge needs the buyer's business ID or VAT number",
     "areaOutside": "The area does not fit on the map",
     "quantity": "Enter a quantity, at most three decimals",
-    "quantityPositive": "The quantity must be greater than zero"
+    "quantityPositive": "The quantity must be greater than zero",
+    "rentalUnitDays": "The rental days come from the period. Give the number of items with a unit such as pcs, or remove the rental period."
   },
   "time": {
     "title": "Hours",
@@ -3830,8 +3831,9 @@
       "rentalPeriod": "Rental period",
       "rentalStart": "Rental starts",
       "rentalEnd": "Rental ends",
-      "rentalHint": "Optional. Both days are counted; the period and number of days are printed under the line. The quantity is still entered by hand.",
-      "rentalDays": "{count} days"
+      "rentalHint": "Optional. With a period the unit price is the daily rent and the amount is quantity × rental days × unit price. Both days are counted. The quantity is the number of items.",
+      "rentalDays": "{count} days",
+      "rentalBilled": "{count} days × unit price per day"
     },
     "addLine": "Add line",
     "saveLine": "Save line",

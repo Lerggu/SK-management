@@ -23,7 +23,7 @@ export interface SalesPdfLine {
   vatRate: string;
   deliveryTime: string | null;
   /** Rental period with the number of days (both days included). */
-  rental?: { start: Date; end: Date; days: number } | null;
+  rental?: { start: Date; end: Date; days: number; /** The days multiply the amount (the price is per day). */ billed?: boolean } | null;
   amount: string;
 }
 
@@ -124,6 +124,7 @@ const LABELS = {
       deliveryTime: "Toimitusaika",
       rentalPeriod: "Vuokra-aika",
       days: "pv",
+      perDay: "a-hinta/pv",
       deliveryDate: "Toimituspäivä",
       deliveryText: "Toimitusteksti",
       salesperson: "Myyjä",
@@ -173,6 +174,7 @@ const LABELS = {
       deliveryTime: "Delivery time",
       rentalPeriod: "Rental period",
       days: "days",
+      perDay: "unit price per day",
       deliveryDate: "Delivery date",
       deliveryText: "Delivery note",
       salesperson: "Salesperson",
@@ -437,7 +439,7 @@ export async function renderSalesDocumentPdf(input: SalesPdfInput): Promise<Uint
   const nameW = colX.name.w - 2 * PAD;
   for (const [i, l] of input.lines.entries()) {
     const nameLines = wrap(l.name, font, 8.5, nameW);
-    const descLines = [...(l.rental ? [`${F.rentalPeriod}: ${date(l.rental.start)} – ${date(l.rental.end)} (${l.rental.days} ${F.days})`] : []), ...(l.deliveryTime ? [`${F.deliveryTime}: ${l.deliveryTime}`] : []), ...(l.description ? [l.description] : [])].flatMap((d) => wrap(d, font, 8, nameW));
+    const descLines = [...(l.rental ? [`${F.rentalPeriod}: ${date(l.rental.start)} – ${date(l.rental.end)} ${l.rental.billed ? `· ${l.rental.days} ${F.days} × ${F.perDay}` : `(${l.rental.days} ${F.days})`}`] : []), ...(l.deliveryTime ? [`${F.deliveryTime}: ${l.deliveryTime}`] : []), ...(l.description ? [l.description] : [])].flatMap((d) => wrap(d, font, 8, nameW));
     const codeLines = l.productCode ? wrap(l.productCode, font, 8, colX.code.w - 2 * PAD) : ["-"];
     // The row itself stays together; long descriptions may continue on the next page.
     ensure(Math.max(nameLines.length * 10.5, codeLines.length * 10) + Math.min(descLines.length, 3) * 10 + 6, true);

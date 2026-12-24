@@ -107,6 +107,8 @@ export const salesDocumentHeaderSchema = z
   .refine((v) => v.vatMode !== "REVERSE_CHARGE" || !!v.buyerVatNumber || !!v.buyerBusinessId, { path: ["buyerVatNumber"], message: "validation.reverseChargeVat" });
 export type SalesDocumentHeaderInput = z.input<typeof salesDocumentHeaderSchema>;
 
+const RENTAL_DAY_UNITS = new Set(["pv", "pvä", "päivä", "päivää", "vrk", "vuorokausi", "d", "day", "days"]);
+
 export const salesLineSchema = z.object({
   productCode: optionalText(60),
   name: text(300),
@@ -124,6 +126,8 @@ export const salesLineSchema = z.object({
 }).superRefine((v, c) => {
   if (!v.rentalStart !== !v.rentalEnd) c.addIssue({ code: "custom", path: [v.rentalStart ? "rentalEnd" : "rentalStart"], message: "validation.required" });
   else if (v.rentalStart && v.rentalEnd && v.rentalEnd < v.rentalStart) c.addIssue({ code: "custom", path: ["rentalEnd"], message: "validation.endBeforeStart" });
+  // The days come from the period, so a day unit would bill them twice (quantity = number of items).
+  if (v.rentalStart && v.rentalEnd && RENTAL_DAY_UNITS.has((v.unit ?? "").trim().toLowerCase())) c.addIssue({ code: "custom", path: ["unit"], message: "validation.rentalUnitDays" });
 });
 export type SalesLineInput = z.input<typeof salesLineSchema>;
 

@@ -314,30 +314,47 @@ describe("permissions", () => {
 });
 
 describe("rental period on a line", () => {
-  it("stores the period, counts the days, prints it and carries it to the invoice", async () => {
+  it("bills quantity × rental days × daily price, prints the period and carries it to the invoice", async () => {
     const order = await salesDocumentService.create(t.ownerCtx, { kind: "ORDER_CONFIRMATION", customerId });
-    const rent = line({ name: "Nostolava 12 m, vuokra", quantity: "29", unit: "pv", unitPrice: "85.00", rentalStart: "2026-11-24", rentalEnd: "2026-12-22" });
+    // Two machines at 85.00 per day for 24.11.–22.12. (29 days, both included).
+    const rent = line({ name: "Nostolava 12 m, vuokra", quantity: "2", unit: "kpl", unitPrice: "85.00", rentalStart: "2026-11-24", rentalEnd: "2026-12-22" });
     await salesDocumentService.addLine(t.ownerCtx, order.id, rent);
     // Both days or neither, and the end never before the start.
     await expect(salesDocumentService.addLine(t.ownerCtx, order.id, line({ rentalStart: "2026-11-24" }))).rejects.toBeInstanceOf(ValidationError);
     await expect(salesDocumentService.addLine(t.ownerCtx, order.id, line({ rentalStart: "2026-12-22", rentalEnd: "2026-11-24" }))).rejects.toBeInstanceOf(ValidationError);
 
+    // A day unit with a period would bill the days twice.
+    await expect(salesDocumentService.addLine(t.ownerCtx, order.id, { ...rent, quantity: "29", unit: "pv" })).rejects.toBeInstanceOf(ValidationError);
     const got = await salesDocumentService.get(t.ownerCtx, order.id);
     expect(got.lines).toHaveLength(1);
-    expect(got.lines[0].rentalDays).toBe(29);
-    expect(got.lines[0].rentalEnd?.toISOString().slice(0, 10)).toBe("2026-12-22");
+    expect(got.lines[0]).toMatchObject({ quantity: "2", rentalDays: 29, periodDays: 29, amount: "4930.00" });
+    expect(got.totals.net).toBe("4930.00");
+    expect((await salesDocumentService.list(t.ownerCtx, {})).find((d) => d.id === order.id)?.total).toBe(got.totals.gross);
     expect((await salesDocumentService.pdf(t.ownerCtx, order.id)).body.length).toBeGreaterThan(1000);
 
-    await salesDocumentService.issue(t.ownerCtx, order.id);
+    const issued = await salesDocumentService.issue(t.ownerCtx, order.id);
+    expect(issued.totalNet!.toFixed(2)).toBe("4930.00");
     const inv = await salesDocumentService.createInvoiceFromOrder(t.ownerCtx, order.id);
     const draft = await salesDocumentService.get(t.ownerCtx, inv.id);
-    expect(draft.lines[0].rentalDays).toBe(29);
-    // The invoice draft can be corrected to the realised period.
-    await salesDocumentService.updateLine(t.ownerCtx, draft.lines[0].id, { ...rent, quantity: "20", rentalEnd: "2026-12-13" });
+    expect(draft.lines[0]).toMatchObject({ rentalDays: 29, amount: "4930.00" });
+    // The invoice draft is corrected to the realised period: the amount follows the days.
+    await salesDocumentService.updateLine(t.ownerCtx, draft.lines[0].id, { ...rent, rentalEnd: "2026-12-13" });
     const fixed = await salesDocumentService.get(t.ownerCtx, inv.id);
-    expect(fixed.lines[0]).toMatchObject({ quantity: "20", rentalDays: 20, amount: "1700.00" });
-    // Clearing the period is possible too.
+    expect(fixed.lines[0]).toMatchObject({ quantity: "2", rentalDays: 20, amount: "3400.00" });
+    expect(fixed.totals.net).toBe("3400.00");
+    // Without a period the line is quantity × unit price again.
     await salesDocumentService.updateLine(t.ownerCtx, draft.lines[0].id, { ...rent, rentalStart: "", rentalEnd: "" });
-    expect((await salesDocumentService.get(t.ownerCtx, inv.id)).lines[0].rentalDays).toBeNull();
+    expect((await salesDocumentService.get(t.ownerCtx, inv.id)).lines[0]).toMatchObject({ rentalDays: null, periodDays: null, amount: "170.00" });
+    // The database refuses days that do not match the period, or an amount that ignores them.
+    await expect(db.salesDocumentLine.update({ where: { id: draft.lines[0].id }, data: { rentalStart: new Date("2026-12-01"), rentalEnd: new Date("2026-12-02"), rentalDays: 5, amount: "850.00" } })).rejects.toThrow(/sales_document_lines_rental_days/);
+    await expect(db.salesDocumentLine.update({ where: { id: draft.lines[0].id }, data: { rentalStart: new Date("2026-12-01"), rentalEnd: new Date("2026-12-02"), rentalDays: 2 } })).rejects.toThrow(/sales_document_lines_amount/);
+  });
+
+  it("credits a rental invoice with the same days", async () => {
+    const inv = await salesDocumentService.create(t.ownerCtx, { kind: "INVOICE", customerId });
+    await salesDocumentService.addLine(t.ownerCtx, inv.id, line({ quantity: "1", unitPrice: "100.00", rentalStart: "2026-12-01", rentalEnd: "2026-12-10" }));
+    await salesDocumentService.issue(t.ownerCtx, inv.id);
+    const cn = await salesDocumentService.createCreditNote(t.ownerCtx, inv.id);
+    expect((await salesDocumentService.get(t.ownerCtx, cn.id)).lines[0]).toMatchObject({ quantity: "-1", rentalDays: 10, amount: "-1000.00" });
   });
 });
