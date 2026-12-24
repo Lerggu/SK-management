@@ -11,7 +11,7 @@ import { renderSalesDocumentPdf, type SalesPdfInput } from "@/platform/pdf/sales
 import { D } from "@/modules/finance/calculations";
 import { SalesRepo, type SalesDocumentWithLines } from "./repo";
 import { termsTemplates } from "./terms-templates";
-import { addDays, documentTotals, finnishReference, finnishVatNumber, formatIban, formatReference, isValidBusinessId, lineAmount, parseEmailList, virtualBarcode, type SalesDocumentKind } from "./rules";
+import { addDays, documentTotals, finnishReference, finnishVatNumber, formatIban, formatReference, isValidBusinessId, lineAmount, parseEmailList, rentalDays, virtualBarcode, type SalesDocumentKind } from "./rules";
 import {
   billingSettingsSchema,
   createSalesDocumentSchema,
@@ -167,6 +167,7 @@ function pdfInput(doc: SalesDocumentWithLines, settings: Settings, issue?: { num
       discountPct: l.discountPct.toString(),
       vatRate: l.vatRate.toString(),
       deliveryTime: l.deliveryTime,
+      rental: l.rentalStart && l.rentalEnd ? { start: l.rentalStart, end: l.rentalEnd, days: rentalDays(l.rentalStart, l.rentalEnd) } : null,
       amount: l.amount.toFixed(2),
     })),
     totals: presentTotals(totals),
@@ -224,6 +225,8 @@ function lineData(kind: SalesDocumentKind, input: ReturnType<typeof salesLineSch
     discountPct: D(input.discountPct),
     vatRate: D(input.vatRate),
     deliveryTime: input.deliveryTime,
+    rentalStart: input.rentalStart,
+    rentalEnd: input.rentalEnd,
     amount: lineAmount({ quantity, unitPrice: input.unitPrice, discountPct: input.discountPct }),
   };
 }
@@ -334,6 +337,8 @@ async function copyToDraft(ctx: RequestContext, sourceId: string, from: SalesDoc
             discountPct: l.discountPct,
             vatRate: l.vatRate,
             deliveryTime: l.deliveryTime,
+            rentalStart: l.rentalStart,
+            rentalEnd: l.rentalEnd,
             amount: lineAmount({ quantity, unitPrice: l.unitPrice, discountPct: l.discountPct }),
             createdById: ctx.user.id,
             updatedById: ctx.user.id,
@@ -417,6 +422,7 @@ export const salesDocumentService = {
         amount: l.amount.toFixed(2),
         /** The quantity as typed in the form (credit note lines are shown positive there). */
         formQuantity: l.quantity.abs().toString(),
+        rentalDays: l.rentalStart && l.rentalEnd ? rentalDays(l.rentalStart, l.rentalEnd) : null,
       })),
       totals: presentTotals(totals),
       referenceNumberFormatted: doc.referenceNumber ? formatReference(doc.referenceNumber) : null,

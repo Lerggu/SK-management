@@ -3826,7 +3826,12 @@
       "vatRate": "VAT %",
       "deliveryTime": "Delivery time",
       "deliveryTimeHint": "E.g. week 50 or 2–3 weeks",
-      "amount": "Total"
+      "amount": "Total",
+      "rentalPeriod": "Rental period",
+      "rentalStart": "Rental starts",
+      "rentalEnd": "Rental ends",
+      "rentalHint": "Optional. Both days are counted; the period and number of days are printed under the line. The quantity is still entered by hand.",
+      "rentalDays": "{count} days"
     },
     "addLine": "Add line",
     "saveLine": "Save line",

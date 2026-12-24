@@ -113,6 +113,11 @@ export default async function SalesDocumentPage({ params, searchParams }: { para
                       <td className="py-2 pr-2">{l.productCode ?? "–"}</td>
                       <td className="py-2 pr-2">
                         <div>{l.name}</div>
+                        {l.rentalStart && l.rentalEnd && (
+                          <div className="text-xs text-muted-foreground" data-testid="line-rental">
+                            {t("line.rentalPeriod")}: {fmtDate(format, l.rentalStart)} – {fmtDate(format, l.rentalEnd)} ({t("line.rentalDays", { count: l.rentalDays ?? 0 })})
+                          </div>
+                        )}
                         {l.deliveryTime && (
                           <div className="text-xs text-muted-foreground">
                             {t("line.deliveryTime")}: {l.deliveryTime}
@@ -177,6 +182,8 @@ export default async function SalesDocumentPage({ params, searchParams }: { para
               <TextField name="unitPrice" label={t("line.unitPriceExcl")} inputMode="decimal" required defaultValue={editing?.unitPrice} />
               <TextField name="discountPct" label={t("line.discountPct")} inputMode="decimal" defaultValue={editing ? editing.discountPct : "0"} />
               <SelectField name="vatRate" label={t("line.vatRate")} options={vatOptions} defaultValue={editing ? editing.vatRate.replace(/\.0+$/, "") : d.defaultVatRate.replace(/\.0+$/, "")} />
+              <TextField name="rentalStart" label={t("line.rentalStart")} type="date" defaultValue={editing?.rentalStart?.toISOString().slice(0, 10)} />
+              <TextField name="rentalEnd" label={t("line.rentalEnd")} type="date" hint={t("line.rentalHint")} defaultValue={editing?.rentalEnd?.toISOString().slice(0, 10)} className="sm:col-span-2" />
               <TextField name="deliveryTime" label={t("line.deliveryTime")} hint={t("line.deliveryTimeHint")} defaultValue={editing?.deliveryTime} className="sm:col-span-3" />
               <TextareaField name="description" label={t("line.description")} rows={3} defaultValue={editing?.description} className="sm:col-span-6" />
               <datalist id="units">

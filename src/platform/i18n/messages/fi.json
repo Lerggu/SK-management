@@ -3826,7 +3826,12 @@
       "vatRate": "Alv %",
       "deliveryTime": "Toimitusaika",
       "deliveryTimeHint": "Esim. vko 50 tai 2–3 viikkoa",
-      "amount": "Summa"
+      "amount": "Summa",
+      "rentalPeriod": "Vuokra-aika",
+      "rentalStart": "Vuokra alkaa",
+      "rentalEnd": "Vuokra päättyy",
+      "rentalHint": "Valinnainen. Molemmat päivät lasketaan mukaan; jakso ja päivien määrä tulostuvat rivin alle. Määrä syötetään edelleen itse.",
+      "rentalDays": "{count} pv"
     },
     "addLine": "Lisää rivi",
     "saveLine": "Tallenna rivi",

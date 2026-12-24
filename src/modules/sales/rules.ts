@@ -162,3 +162,8 @@ export function parseEmailList(value: string | null | undefined): string[] | nul
   if (parts.some((p) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p))) return null;
   return [...new Set(parts)];
 }
+
+/** Days of a rental period, first and last day included. */
+export function rentalDays(start: Date, end: Date): number {
+  return Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
+}

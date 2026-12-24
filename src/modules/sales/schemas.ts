@@ -118,6 +118,12 @@ export const salesLineSchema = z.object({
   discountPct: percent().default("0"),
   vatRate: percent(),
   deliveryTime: optionalText(80),
+  /** Rental period, both days included; give both or neither. */
+  rentalStart: optionalDate(),
+  rentalEnd: optionalDate(),
+}).superRefine((v, c) => {
+  if (!v.rentalStart !== !v.rentalEnd) c.addIssue({ code: "custom", path: [v.rentalStart ? "rentalEnd" : "rentalStart"], message: "validation.required" });
+  else if (v.rentalStart && v.rentalEnd && v.rentalEnd < v.rentalStart) c.addIssue({ code: "custom", path: ["rentalEnd"], message: "validation.endBeforeStart" });
 });
 export type SalesLineInput = z.input<typeof salesLineSchema>;
 

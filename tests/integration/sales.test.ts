@@ -312,3 +312,32 @@ describe("permissions", () => {
     }
   });
 });
+
+describe("rental period on a line", () => {
+  it("stores the period, counts the days, prints it and carries it to the invoice", async () => {
+    const order = await salesDocumentService.create(t.ownerCtx, { kind: "ORDER_CONFIRMATION", customerId });
+    const rent = line({ name: "Nostolava 12 m, vuokra", quantity: "29", unit: "pv", unitPrice: "85.00", rentalStart: "2026-11-24", rentalEnd: "2026-12-22" });
+    await salesDocumentService.addLine(t.ownerCtx, order.id, rent);
+    // Both days or neither, and the end never before the start.
+    await expect(salesDocumentService.addLine(t.ownerCtx, order.id, line({ rentalStart: "2026-11-24" }))).rejects.toBeInstanceOf(ValidationError);
+    await expect(salesDocumentService.addLine(t.ownerCtx, order.id, line({ rentalStart: "2026-12-22", rentalEnd: "2026-11-24" }))).rejects.toBeInstanceOf(ValidationError);
+
+    const got = await salesDocumentService.get(t.ownerCtx, order.id);
+    expect(got.lines).toHaveLength(1);
+    expect(got.lines[0].rentalDays).toBe(29);
+    expect(got.lines[0].rentalEnd?.toISOString().slice(0, 10)).toBe("2026-12-22");
+    expect((await salesDocumentService.pdf(t.ownerCtx, order.id)).body.length).toBeGreaterThan(1000);
+
+    await salesDocumentService.issue(t.ownerCtx, order.id);
+    const inv = await salesDocumentService.createInvoiceFromOrder(t.ownerCtx, order.id);
+    const draft = await salesDocumentService.get(t.ownerCtx, inv.id);
+    expect(draft.lines[0].rentalDays).toBe(29);
+    // The invoice draft can be corrected to the realised period.
+    await salesDocumentService.updateLine(t.ownerCtx, draft.lines[0].id, { ...rent, quantity: "20", rentalEnd: "2026-12-13" });
+    const fixed = await salesDocumentService.get(t.ownerCtx, inv.id);
+    expect(fixed.lines[0]).toMatchObject({ quantity: "20", rentalDays: 20, amount: "1700.00" });
+    // Clearing the period is possible too.
+    await salesDocumentService.updateLine(t.ownerCtx, draft.lines[0].id, { ...rent, rentalStart: "", rentalEnd: "" });
+    expect((await salesDocumentService.get(t.ownerCtx, inv.id)).lines[0].rentalDays).toBeNull();
+  });
+});
